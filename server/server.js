@@ -28,9 +28,21 @@ const io = new Server(server, {
 });
 
 app.set('io', io);
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(require('helmet')({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(cors());
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+app.use(express.json({ limit: '12mb' }));
+app.use(express.urlencoded({ extended: true, limit: '12mb' }));
+{
+  const rl = require('express-rate-limit');
+  const rate = (windowMs, max, extra = {}) => rl({ windowMs, max, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests. Please wait a minute and try again.' }, ...extra });
+  const who = req => req.ip + ':' + String((req.body && (req.body.email || req.body.phone || req.body.username || req.body.identifier)) || '').toLowerCase().slice(0, 80);
+  app.use('/api', rate(60 * 1000, 2400));
+  app.use('/api/auth', rate(15 * 60 * 1000, 12, { skipSuccessfulRequests: true, keyGenerator: who, validate: false }));
+  app.use('/api/firebase-auth', rate(15 * 60 * 1000, 30, { skipSuccessfulRequests: true }));
+  app.use('/api/ai', rate(60 * 1000, 150));
+}
 
 // ── Health check ──────────────────────────────────────
 app.get('/api/health', (req, res) => {

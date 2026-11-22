@@ -20,3 +20,8 @@ node_modules/
 dist/
 build/
 *.broken
+
+# Never commit key files
+server/private/
+*.pem
+*-admin.json
