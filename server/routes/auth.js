@@ -30,12 +30,12 @@ router.post('/forgot-password', async (req, res) => {
     }
     try {
       await resend.emails.send({
-        from: 'Peace Mindset School <onboarding@resend.dev>',
+        from: 'Kenexcel Academy School <onboarding@resend.dev>',
         to: user.email,
-        subject: 'Reset your Peace Mindset password',
+        subject: 'Reset your Kenexcel Academy password',
         html: `
           <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:20px">
-            <h2 style="color:#064d2c">Peace Mindset Private School</h2>
+            <h2 style="color:#064d2c">Kenexcel Academy</h2>
             <p>Hello ${user.name || 'there'},</p>
             <p>We received a request to reset your password. Click the button below to choose a new one. This link expires in 30 minutes.</p>
             <a href="${resetUrl}" style="display:inline-block;background:#064d2c;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;margin:16px 0">Reset Password</a>

@@ -51,7 +51,7 @@ app.get('/api/health', (req, res) => {
   console.log('Health check - Gemini key valid:', validGemini, gKey ? gKey.substring(0,12)+'...' : 'NOT SET');
   res.json({
     status: 'ok',
-    server: 'Peace Mindset API v5 - Live Classroom',
+    server: 'Kenexcel Academy API v5 - Live Classroom',
     gemini: process.env.GEMINI_API_KEY ? 'configured' : 'missing',
     cloudinary: process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_CLOUD_NAME !== '' ? 'configured' : 'missing',
     time: new Date().toISOString()
@@ -323,7 +323,7 @@ connectDB().then(() => {
   server.listen(PORT, () => {
     scheduleExpiryChecks(io);
     require('./services/tutorPayWatcher')(io);
-    console.log(`✅ Peace Mindset Server v5 running on port ${PORT}`);
+    console.log(`✅ Kenexcel Academy Server v5 running on port ${PORT}`);
     console.log(`   Gemini: ${process.env.GEMINI_API_KEY ? '✅' : '❌ Missing'}`);
     console.log(`   Cloudinary: ${process.env.CLOUDINARY_CLOUD_NAME ? '✅' : '❌ Missing'}`);
   });

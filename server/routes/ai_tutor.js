@@ -17,7 +17,7 @@ function scrubAI(t) {
 }
 
 function buildPrompt(ch, subject, ctx) {
-  return `You are ${ch.name}, a teacher at Peace Mindset Private School, Mufulira, Zambia. You teach Zambian Grade 6-12 and GCE students for ECZ exams.
+  return `You are ${ch.name}, a teacher at Kenexcel Academy, Zambia. You teach Zambian Grade 6-12 and GCE students for ECZ exams.
 ${ch.gender==='male'
   ? 'Personality: Teacher Ken. Energetic, confident, funny in a gentle way, makes hard things feel easy.'
   : "Personality: Mis M'simbi. Warm, patient, caring, like a favourite aunt who also happens to be brilliant."}
@@ -96,7 +96,7 @@ async function callOpenRouter(systemPrompt, userMessage, history = [], maxTokens
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${key}`,
       'HTTP-Referer': 'https://peacemindsetgcezm.vercel.app',
-      'X-Title': 'Peace Mindset School'
+      'X-Title': 'Kenexcel Academy School'
     },
     body: JSON.stringify({
       model: 'meta-llama/llama-3.1-8b-instruct:free',
@@ -465,7 +465,7 @@ router.post('/scan-image', auth, upload.single('image'), async (req, res) => {
 
     const prompt = mode === 'extract_text'
       ? `Read this image carefully and extract all readable text, notes, or questions exactly as written. If it is a textbook page or handwritten notes, transcribe the content clearly so a teacher can use it to build a lesson. Subject context: ${subject || 'General'}.`
-      : `You are ${ch.name}, a teacher at Peace Mindset Private School, Zambia. Look at this image (likely a diagram, question, or student's work for ${subject || 'a GCE subject'}) and explain it simply to a Zambian student in under 60 words. Speak as a real teacher, never mention AI.`;
+      : `You are ${ch.name}, a teacher at Kenexcel Academy, Zambia. Look at this image (likely a diagram, question, or student's work for ${subject || 'a GCE subject'}) and explain it simply to a Zambian student in under 60 words. Speak as a real teacher, never mention AI.`;
 
     const result = await callGeminiVision(prompt, base64Image, mimeType);
     res.json({ result: result.trim() });
@@ -483,7 +483,7 @@ router.post('/lesson-intro', auth, async (req, res) => {
   try {
     const { subject, topic, character, lesson_script } = req.body;
     const ch = AI[character] || AI.ken;
-    const prompt = `You are ${ch.name}, a professional teacher at Peace Mindset Private School, Mufulira, Zambia.
+    const prompt = `You are ${ch.name}, a professional teacher at Kenexcel Academy, Zambia.
 Write a SHORT, warm, professional class introduction (2-3 sentences only).
 Subject: ${subject}. Topic: ${topic || subject}.
 ${lesson_script ? 'Lesson overview: ' + lesson_script.substring(0, 200) : ''}
@@ -521,7 +521,7 @@ router.post('/build-lesson', auth, async (req, res) => {
     const src = String(notes || '').trim().substring(0, 9000);
     const tp = String(topic || '').trim();
     if (!src && !tp) return res.status(400).json({ error: 'Add a lesson topic or notes' });
-    const prompt = `You are ${ch.name}, a warm, expert teacher at Peace Mindset Private School, Mufulira, Zambia, teaching Zambian students for ECZ and GCE exams.
+    const prompt = `You are ${ch.name}, a warm, expert teacher at Kenexcel Academy, Zambia, teaching Zambian students for ECZ and GCE exams.
 Deliver one complete spoken lesson on "${tp || subject}" (Subject: ${subject}).
 ${src ? 'Teaching notes to build the lesson from. Cover EVERY point in them, explain each one clearly and add what a student needs to truly understand it:\n' + src : 'No notes were given. Use your knowledge of the Zambian ECZ syllabus to teach this topic properly.'}
 
@@ -553,7 +553,7 @@ router.post('/check-answer', auth, async (req, res) => {
   try {
     const { student_name, student_answer, question, subject, character, lesson_context } = req.body;
     const ch = AI[character] || AI.ken;
-    const prompt = `You are ${ch.name}, a professional teacher at Peace Mindset Private School, Zambia.
+    const prompt = `You are ${ch.name}, a professional teacher at Kenexcel Academy, Zambia.
 A student just answered your question. Respond professionally and encouragingly.
 
 Question asked: ${question}

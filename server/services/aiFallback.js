@@ -4,7 +4,7 @@ const cache = {};
 async function post(url, key, body, ms = 35000) {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
   try {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key, 'X-Title': 'Ken Exam Made Easy' }, body: JSON.stringify(body), signal: ctl.signal });
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key, 'X-Title': 'Kenexcel Academy' }, body: JSON.stringify(body), signal: ctl.signal });
     const txt = await r.text();
     if (!r.ok) throw new Error(r.status + ' ' + txt.slice(0, 160));
     return JSON.parse(txt);

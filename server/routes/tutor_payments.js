@@ -8,7 +8,7 @@ const { upload, uploadToCloudinary } = require('../config/cloudinary');
 const { tutorFeeExpiry, addMonths } = require('../services/access');
 
 const FEE_AMOUNT = 20;
-const PAY_NAME = process.env.PLATFORM_PAY_NAME || 'Peace Mindset School';
+const PAY_NAME = process.env.PLATFORM_PAY_NAME || 'Kenexcel Academy School';
 const PLATFORM_METHODS = [
   { method: 'MTN Mobile Money', account_name: PAY_NAME, account_number: '0761468402' },
   { method: 'Airtel Money',     account_name: PAY_NAME, account_number: '0570109056' },
