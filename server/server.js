@@ -60,6 +60,7 @@ app.get('/api/health', (req, res) => {
 
 // ── Routes ────────────────────────────────────────────
 app.use(require('express').static(require('path').join(__dirname, '..', 'public')));
+app.use('/api', require('./middleware/tutorGate'));
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/firebase-auth', require('./routes/firebase_auth'));
 app.use('/api/users', require('./routes/users'));

@@ -26,6 +26,7 @@ router.get('/mine', auth, async (req, res) => {
 router.post('/payment', auth, upload.single('receipt'), async (req, res) => {
   try {
     const { subject_ids, subject_id, amount, months, method, transaction_id, notes } = req.body;
+    if (/agent/i.test(String(method || '')) && !String(transaction_id || '').trim()) return res.status(400).json({ error: 'Airtel agent payments need the transaction ID from your withdrawal message. Please type it in and try again.' });
     
     // Support multiple subjects at once
     const ids = subject_ids ? JSON.parse(subject_ids) : [subject_id];

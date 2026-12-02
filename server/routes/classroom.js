@@ -161,6 +161,18 @@ router.post('/:id/run', auth, load, control, h(async (req, res) => {
   res.json({ ok: true });
 }));
 
+async function endStale(io, now) {
+  const WEEK = (Number(process.env.STALE_LIVE_DAYS) || 7) * 86400000;
+  const live = await LiveClass.find({ status: 'live' }).lean();
+  for (const c of live) {
+    const ref = c.live_since ? +new Date(c.live_since) : +new Date(c.updatedAt || c.createdAt || 0);
+    if (!ref || now - ref < WEEK) continue;
+    await LiveClass.updateOne({ _id: c._id }, { status: 'ended' });
+    await ClassSession.updateOne({ class_id: c._id, status: 'live' }, { status: 'ended', ended_at: new Date(), 'run.playing': false });
+    if (io) { io.to('class_' + c._id).emit('class_status_change', { status: 'ended', classId: String(c._id) }); io.to('audio_' + c._id).emit('audio_ended'); io.emit('class_ended', { _id: c._id }); }
+    console.log('auto: ended a class that stayed live for 7+ days:', c.title);
+  }
+}
 function startScheduler(app) {
   if (startScheduler.on) return; startScheduler.on = true;
   const sweep = async () => {
@@ -199,6 +211,7 @@ function startScheduler(app) {
         emitTo(io, s.class_id, 'class_status_change', { status: 'ended', classId: String(s.class_id) });
         console.log('auto: ended class', String(s.class_id));
       }
+    if (now - (startScheduler.lastStale || 0) > (Number(process.env.STALE_CHECK_MS) || 600000)) { startScheduler.lastStale = now; await endStale(io, now); }
     } catch (e) { console.error('scheduler:', e.message); }
   };
   setInterval(sweep, 20000);

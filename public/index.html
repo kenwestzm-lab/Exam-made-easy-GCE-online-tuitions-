@@ -1057,7 +1057,7 @@ function AuthScreen() {
       color: C.gr,
       lineHeight: 1.8
     }
-  }, "\uD83D\uDCB3 MTN: ", /*#__PURE__*/React.createElement("strong", null, "0761468402"), " \xB7 Airtel: ", /*#__PURE__*/React.createElement("strong", null, "0570109056"), /*#__PURE__*/React.createElement("br", null), "\uD83C\uDFE6 Access Bank: ", /*#__PURE__*/React.createElement("strong", null, "0136496126029"), /*#__PURE__*/React.createElement("br", null), "\uD83D\uDCF1 ", /*#__PURE__*/React.createElement("strong", {
+  }, "\uD83D\uDCB3 MTN: ", /*#__PURE__*/React.createElement("strong", null, "0761468402"), " \xB7 Airtel: ", /*#__PURE__*/React.createElement("strong", null, "0570109056"), /*#__PURE__*/React.createElement("br", null), "\uD83C\uDFE6 Access Bank: ", /*#__PURE__*/React.createElement("strong", null, "0136496126029"), /*#__PURE__*/React.createElement("br", null), "\uD83D\uDCF2 Airtel Agent (Withdraw): ", /*#__PURE__*/React.createElement("strong", null, "20377629"), /*#__PURE__*/React.createElement("br", null), "\uD83D\uDCF1 ", /*#__PURE__*/React.createElement("strong", {
     style: {
       color: C.g
     }
@@ -5763,10 +5763,11 @@ function QuestionsPage() {
           React.createElement("div", { style: { fontWeight: 700, color: C.gd, marginBottom: 6 } }, "💳 Pay to:"),
           React.createElement("div", null, "📱 MTN Money: 0761468402"),
           React.createElement("div", null, "📱 Airtel: 0570109056"),
-          React.createElement("div", null, "🏦 Access Bank: 0136496126029")
+          React.createElement("div", null, "🏦 Access Bank: 0136496126029"),
+          React.createElement("div", null, "📲 Airtel Agent (Withdraw): 20377629. Withdraw the amount, then type the transaction ID below.")
         ),
         React.createElement("select", { value: aiPayForm.method, onChange: e => setAiPayForm(f=>({...f,method:e.target.value})), style: {...IN, marginBottom: 8} },
-          ["MTN Mobile Money","Airtel Money","Access Bank","Cash"].map(m => React.createElement("option", {key:m}, m))
+          ["MTN Mobile Money","Airtel Money","Airtel Money (Agent Withdraw)","Access Bank","Cash"].map(m => React.createElement("option", {key:m}, m))
         ),
         React.createElement("input", { placeholder: "Transaction ID / Reference *", value: aiPayForm.transaction_id, onChange: e => setAiPayForm(f=>({...f,transaction_id:e.target.value})), style: {...IN, marginBottom: 8} }),
         React.createElement("input", { placeholder: "Notes (optional)", value: aiPayForm.notes, onChange: e => setAiPayForm(f=>({...f,notes:e.target.value})), style: {...IN, marginBottom: 12} }),
@@ -7621,6 +7622,9 @@ function SubscribePageOld() {
   }, {
     lb: '🏦 Access Bank',
     num: '0136496126029'
+  }, {
+    lb: '📲 Airtel Agent (Withdraw)',
+    num: '20377629'
   }, {
     lb: '💵 Cash',
     num: 'School office'

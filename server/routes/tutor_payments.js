@@ -13,6 +13,7 @@ const PLATFORM_METHODS = [
   { method: 'MTN Mobile Money', account_name: PAY_NAME, account_number: '0761468402' },
   { method: 'Airtel Money',     account_name: PAY_NAME, account_number: '0570109056' },
   { method: 'Access Bank',      account_name: PAY_NAME, account_number: '0136496126029' },
+  { method: 'Airtel Money (Agent Withdraw)', account_name: PAY_NAME, account_number: '20377629', note: 'Withdraw the amount from your Airtel Money at this agent number, then send the proof of payment.' },
 ];
 const isId = (v) => mongoose.isValidObjectId(v);
 const str = (v, n = 200) => String(v || '').trim().slice(0, n);
@@ -64,8 +65,10 @@ router.get('/tutors', auth, async (req, res) => {
   try {
     const infos = await PayInfo.find({ active: true });
     const tutors = await User.find({ _id: { $in: infos.map(i => i.tutor_id) }, role: 'tutor', approved: true }).select('name avatarUrl avatar bio');
+    const paidFlags = await Promise.all(tutors.map(t => tutorFeeExpiry(t._id)));
+    const paidTutors = tutors.filter((t, i) => !!paidFlags[i]);
     const byId = new Map(infos.map(i => [String(i.tutor_id), i]));
-    res.json(tutors.map(t => {
+    res.json(paidTutors.map(t => {
       const info = byId.get(String(t._id)); const sp = pricesOf(info);
       return { _id: t._id, name: t.name, avatarUrl: t.avatarUrl, avatar: t.avatar, bio: t.bio, subject_prices: sp, price_per_month: sp.length ? Math.min(...sp.map(p => p.price)) : 0 };
     }).filter(t => t.subject_prices.length));
@@ -78,6 +81,7 @@ router.get('/tutors/:id/details', auth, async (req, res) => {
     const tutor = await User.findOne({ _id: req.params.id, role: 'tutor', approved: true }).select('name');
     const info = await PayInfo.findOne({ tutor_id: req.params.id, active: true });
     if (!tutor || !info) return res.status(404).json({ error: 'This tutor has not set up payment details yet' });
+    if (!(await tutorFeeExpiry(tutor._id))) return res.status(403).json({ error: 'This tutor is not taking payments right now. Please check again later or contact the school.', code: 'TUTOR_INACTIVE' });
     res.json({ tutor: { _id: tutor._id, name: tutor.name }, subject_prices: pricesOf(info), methods: info.methods });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -95,6 +99,7 @@ router.post('/submit', auth, studentOnly, upload.single('receipt'), async (req, 
     if (!tutor || !info) return res.status(404).json({ error: 'This tutor is not accepting payments yet' });
     const entry = pricesOf(info).find(p => Number(p.subject_id) === subject_id);
     if (!entry) return res.status(400).json({ error: 'This tutor does not offer that subject' });
+    if (!(await tutorFeeExpiry(tutor_id))) return res.status(403).json({ error: 'This tutor is not taking payments right now. Please contact the school.', code: 'TUTOR_INACTIVE' });
     if (!info.methods.some(x => x.method === method)) return res.status(400).json({ error: 'Invalid payment method for this tutor' });
     const expected = entry.price * m;
     const amount = Number(req.body.amount);
@@ -187,7 +192,7 @@ router.post('/fee/submit', auth, tutorOnly, upload.single('receipt'), async (req
     const m = months(req.body.months);
     const txn = str(req.body.transaction_id, 60).toUpperCase();
     if (!txn || !req.body.method) return res.status(400).json({ error: 'Payment method and reference number are required' });
-    if (!PLATFORM_METHODS.some(x => x.method === req.body.method)) return res.status(400).json({ error: 'Choose MTN Mobile Money, Airtel Money or Access Bank' });
+    if (!PLATFORM_METHODS.some(x => x.method === req.body.method)) return res.status(400).json({ error: 'Choose one of the listed payment methods' });
     if (!(Number(req.body.amount) >= FEE_AMOUNT * m)) return res.status(400).json({ error: `Amount must be at least K${FEE_AMOUNT * m}` });
     if (await TutorFee.exists({ tutor_id: req.user._id, status: 'pending' }))
       return res.status(409).json({ error: 'You already have a fee payment awaiting admin approval' });

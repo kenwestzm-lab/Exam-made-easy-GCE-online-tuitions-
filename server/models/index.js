@@ -173,6 +173,13 @@ const AIPaySchema = new Schema({
 LiveSchema.add({ lesson_image_url: String, lesson_image_explanation: String, lesson_diagrams: [{ url: String, caption: String, page: Number }] });
 LiveSchema.add({ lesson_tables: { type: Array, default: [] } });
 
+LiveSchema.add({ live_since: Date });
+LiveSchema.pre(['findOneAndUpdate', 'updateOne', 'updateMany'], function () {
+  const u = this.getUpdate() || {};
+  const st = u.status !== undefined ? u.status : (u.$set && u.$set.status);
+  if (st === 'live') { const set = Object.assign({}, u.$set || {}, { live_since: new Date() }); this.setUpdate(Object.assign({}, u, { $set: set })); }
+});
+
 module.exports = {
   User: mongoose.model('User', UserSchema),
   Subscription: mongoose.model('Subscription', SubSchema),

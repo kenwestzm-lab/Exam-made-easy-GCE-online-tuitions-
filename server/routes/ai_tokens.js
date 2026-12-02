@@ -73,6 +73,7 @@ router.post('/use', auth, async (req, res) => {
 router.post('/payment', auth, upload.single('receipt'), async (req, res) => {
   try {
     const { plan, method, transaction_id, notes } = req.body;
+    if (/agent/i.test(String(method || '')) && !String(transaction_id || '').trim()) return res.status(400).json({ error: 'Airtel agent payments need the transaction ID from your withdrawal message. Please type it in and try again.' });
     const planData = AI_PLANS[plan];
     if (!planData) return res.status(400).json({ error: 'Invalid plan' });
 
