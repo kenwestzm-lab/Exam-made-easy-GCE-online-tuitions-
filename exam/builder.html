@@ -1,0 +1,151 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ken Excel Academy — Test Maker</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>*{box-sizing:border-box}body{margin:0;padding:12px;background:#e8ede9;font:15px sans-serif}
+.card{background:#fff;border-radius:10px;padding:12px;margin:0 auto 12px;max-width:800px}
+input,select,textarea{width:100%;padding:10px;margin:4px 0;border:1px solid #bbb;border-radius:6px;font:inherit}
+button{padding:11px 14px;border:0;border-radius:8px;background:#064d2c;color:#fff;font-weight:bold;margin:4px 4px 4px 0}
+button.alt{background:#ddd;color:#000}a{word-break:break-all}label{font-size:13px;color:#444}</style></head>
+<body>
+<div class="card noprint"><h2>Make a Test or Assignment</h2>
+<input id="key" type="password" placeholder="Tutor key">
+<select id="kind"><option>Test</option><option>Assignment</option></select>
+<input id="subject" placeholder="Subject (e.g. Mathematics)">
+<input id="title" placeholder="Title (AI fills this if the paper has one)">
+<input id="duration" placeholder="Time allowed (e.g. 1 hour)">
+<label>Due date (assignments)</label><input id="due" type="date">
+<label>Photos, screenshots or a PDF, in page order</label><input id="files" type="file" accept="image/*,application/pdf" multiple>
+<button id="read">Read with AI</button><button id="mine" class="alt">My saved papers</button>
+<p id="status"></p><div id="list"></div></div>
+<div id="edit" class="noprint"></div>
+<div class="card noprint" id="actions" hidden><b>Check every question against your paper before saving.</b><br>
+<button id="add" class="alt">Add question</button><button id="preview" class="alt">Preview</button><button id="save">Save and get link</button><p id="link"></p></div>
+<main class="sheet" id="sheet" hidden></main>
+<script src="/exam/common.js"></script>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+let items = [], slug = null;
+key.value = sessionStorage.examKey || '';
+const say = t => (status_.textContent = t), status_ = document.getElementById('status');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function api(path, method, body) {
+  sessionStorage.examKey = key.value;
+  const r = await fetch('/exam/api' + path, { method: method || 'GET', headers: { 'Content-Type': 'application/json', 'x-tutor-key': key.value }, body: body && JSON.stringify(body) });
+  const d = await r.json().catch(() => ({ error: 'Server returned ' + r.status }));
+  if (!r.ok) throw Object.assign(new Error(d.error || 'Failed'), { status: r.status, wait: d.wait });
+  return d;
+}
+// Shrink to a JPEG so it uploads fast on mobile data
+function shrink(source, w, h, max, quality) {
+  const s = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
+  c.width = Math.round(w * s); c.height = Math.round(h * s);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(source, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', quality);
+}
+async function photo(file, max, q) { const b = await createImageBitmap(file); return shrink(b, b.width, b.height, max, q); }
+async function toPages(file) {
+  if (file.type !== 'application/pdf') return [await photo(file, 1800, 0.85)];
+  const doc = await pdfjsLib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
+  const out = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const page = await doc.getPage(n), base = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: 1800 / Math.max(base.width, base.height) });
+    const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    out.push(c.toDataURL('image/jpeg', 0.85));
+  }
+  return out;
+}
+let pending = [];
+read.onclick = async () => {
+  read.disabled = true;
+  try {
+    if (!pending.length) {
+      if (!files.files.length) throw new Error('Choose a photo or PDF first');
+      say('Preparing pages…');
+      for (const f of files.files) pending.push(...await toPages(f));
+      items = []; slug = null;
+    }
+    const total = pending.length;
+    let done = 0;
+    while (pending.length) {
+      say('AI is reading page ' + (done + 1) + ' of ' + total + '…');
+      try {
+        const d = await api('/read-page', 'POST', { image: pending[0] });
+        items.push(...d.items); if (!title.value) title.value = d.title;
+        pending.shift(); done++; show();
+      } catch (e) {
+        if (e.status !== 429 || e.wait > 300) throw e;
+        say('AI is busy. Waiting ' + e.wait + ' seconds…'); await sleep(e.wait * 1000);
+      }
+    }
+    say('Finished. ' + items.length + ' items. Now check them.'); files.value = '';
+  } catch (e) { say(e.message + (pending.length ? ' — tap "Read with AI" to continue from this page.' : '')); }
+  read.disabled = false;
+};
+files.onchange = () => { pending = []; };
+function field(card, q, name, tag, label) {
+  card.append(el('label', '', label));
+  const i = el(tag); i.value = name === 'options' ? q.options.join('\n') : (q[name] ?? '');
+  if (tag === 'textarea') i.rows = 3;
+  i.oninput = () => { q[name] = name === 'options' ? i.value.split('\n').filter(x => x.trim()) : name === 'marks' ? Number(i.value) || null : i.value; refresh(); };
+  card.append(i);
+}
+function show() {
+  edit.textContent = ''; actions.hidden = false;
+  items.forEach((q, n) => {
+    const c = el('div', 'card'), type = el('select'), view = el('div');
+    for (const [v, t] of [['mcq', 'Multiple choice'], ['true_false', 'True or False'], ['one_word', 'One word'], ['written', 'Written / working'], ['instruction', 'Heading or instruction']]) { const o = el('option', '', t); o.value = v; type.append(o); }
+    type.value = q.type; type.onchange = () => { q.type = type.value; show(); };
+    c.append(type);
+    if (q.type !== 'instruction') field(c, q, 'number', 'input', 'Number');
+    field(c, q, 'text', 'textarea', 'Question (maths goes between $ signs)');
+    if (q.type === 'mcq') field(c, q, 'options', 'textarea', 'Choices, one per line');
+    if (q.type !== 'instruction') { field(c, q, 'marks', 'input', 'Marks'); field(c, q, 'answer', 'input', 'Answer (private, never on the shared sheet)'); }
+    if (q.has_figure && !q.figure) c.append(el('p', '', '⚠️ This question needs a diagram. Attach it below.'));
+    if (q.type !== 'instruction') {
+      c.append(el('label', '', q.figure ? 'Diagram attached. Choose again to replace it' : 'Diagram (optional)'));
+      const f = el('input'); f.type = 'file'; f.accept = 'image/*';
+      f.onchange = async () => { q.figure = await photo(f.files[0], 900, 0.7); show(); };
+      c.append(f);
+    }
+    view.dataset.view = n; c.append(view);
+    const del = el('button', 'alt', 'Delete'); del.onclick = () => { items.splice(n, 1); show(); };
+    c.append(del); edit.append(c);
+  });
+  refresh();
+}
+function refresh() {
+  edit.querySelectorAll('[data-view]').forEach(v => { const q = items[v.dataset.view]; v.textContent = [q.text, ...(q.type === 'mcq' ? q.options : [])].join('   •   '); drawMath(v); });
+}
+const paper = () => ({ kind: kind.value, subject: subject.value, title: title.value, duration: duration.value, due: due.value, items });
+add.onclick = () => { items.push({ type: 'written', number: '', text: '', options: [], marks: null, answer: '' }); show(); };
+preview.onclick = () => { sheet.hidden = false; drawSheet(sheet, paper()); sheet.scrollIntoView(); };
+save.onclick = async () => {
+  try {
+    const d = await api(slug ? '/papers/' + slug : '/papers', slug ? 'PUT' : 'POST', paper());
+    slug = d.slug;
+    const a = el('a', '', location.origin + '/exam/s/' + slug); a.href = a.textContent; a.target = '_blank';
+    link.textContent = 'Saved. Share this link: '; link.append(a);
+  } catch (e) { link.textContent = e.message; }
+};
+mine.onclick = async () => {
+  try {
+    const all = await api('/papers'); list.textContent = all.length ? '' : 'Nothing saved yet.';
+    for (const p of all) {
+      const row = el('div'), open = el('button', 'alt', p.kind + ': ' + p.title), rm = el('button', 'alt', '🗑');
+      open.onclick = async () => {
+        const d = await api('/papers/' + p.slug + '/full'); slug = d.slug; items = d.items; pending = [];
+        for (const k of ['kind', 'subject', 'title', 'duration', 'due']) document.getElementById(k).value = d[k] || '';
+        show(); link.textContent = location.origin + '/exam/s/' + slug;
+      };
+      rm.onclick = async () => { if (confirm('Delete "' + p.title + '"?')) { await api('/papers/' + p.slug, 'DELETE'); mine.click(); } };
+      row.append(open, rm); list.append(row);
+    }
+  } catch (e) { say(e.message); }
+};
+</script></body></html>

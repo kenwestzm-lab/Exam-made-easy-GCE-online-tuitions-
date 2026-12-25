@@ -1,0 +1,62 @@
+// Draws the professional sheet. Text goes in with textContent, then KaTeX draws the maths.
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function drawMath(node) {
+  if (window.renderMathInElement) renderMathInElement(node, {
+    delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }],
+    throwOnError: false
+  });
+}
+function drawSheet(box, p) {
+  box.textContent = '';
+  const head = el('header');
+  head.append(el('h1', '', 'KEN EXCEL ACADEMY'), el('h2', '', (p.subject ? p.subject + ' — ' : '') + p.title));
+  const total = p.items.reduce((s, q) => s + (q.marks || 0), 0);
+  head.append(el('p', 'meta', [p.kind, p.duration && 'Time: ' + p.duration, p.due && 'Due: ' + p.due, total && 'Total: ' + total + ' marks'].filter(Boolean).join('   |   ')));
+  head.append(el('p', 'who', 'Name: ______________________   Class: ________   Date: ________'));
+  box.append(head);
+  for (const q of p.items) {
+    if (q.type === 'instruction') { box.append(el('p', 'instruction', q.text)); continue; }
+    const d = el('section', 'q');
+    d.append(el('b', 'num', q.number ? q.number + '.' : ''));
+    const body = el('div', 'body');
+    const line = el('div', 'text', q.text);
+    if (q.marks) line.append(el('span', 'marks', ' [' + q.marks + ']'));
+    body.append(line);
+    if (q.figure) { const i = el('img', 'figure'); i.src = q.figure; body.append(i); }
+    if (q.type === 'mcq') q.options.forEach((o, n) => {
+      const row = el('div', 'opt');
+      row.append(el('span', 'bubble', String.fromCharCode(65 + n)), el('span', '', o));
+      body.append(row);
+    });
+    if (q.type === 'true_false') {
+      const row = el('div', 'tf');
+      for (const w of ['True', 'False']) { const s = el('span', 'opt'); s.append(el('span', 'bubble'), el('span', '', w)); row.append(s); }
+      body.append(row);
+    }
+    if (q.type === 'one_word') body.append(el('div', 'blank', 'Answer:'));
+    if (q.type === 'written') for (let n = 0; n < Math.min(Math.max((q.marks || 2) * 2, 4), 16); n++) body.append(el('div', 'ruled'));
+    d.append(body); box.append(d);
+  }
+  drawMath(box);
+}
+const SHEET_CSS = `
+.sheet{background:#fff;color:#000;max-width:800px;margin:0 auto;padding:24px;font:16px/1.5 "Times New Roman",serif}
+.sheet header{text-align:center;border-bottom:3px double #000;margin-bottom:16px}
+.sheet h1{font-size:20px;margin:0}.sheet h2{font-size:18px;margin:4px 0}.sheet .meta{margin:4px 0}
+.sheet .who{text-align:left;margin:14px 0 8px}
+.sheet .instruction{font-weight:bold;white-space:pre-wrap}
+.sheet .q{display:flex;gap:8px;margin:14px 0;break-inside:avoid}
+.sheet .num{min-width:34px}.sheet .body{flex:1;min-width:0}.sheet .text{white-space:pre-wrap;overflow-wrap:anywhere}
+.sheet .marks{float:right;font-weight:bold}.sheet .figure{max-width:100%;max-height:320px;margin-top:8px}
+.sheet .opt{display:flex;align-items:center;gap:10px;margin:7px 0}
+.sheet .bubble{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border:1.5px solid #000;border-radius:50%;font-size:13px}
+.sheet .tf{display:flex;gap:40px}.sheet .blank{margin-top:18px;border-bottom:1px solid #000;max-width:360px}
+.sheet .ruled{height:30px;border-bottom:1px solid #888}
+@page{size:A4;margin:14mm}
+@media print{body{background:#fff!important;margin:0;padding:0}.noprint{display:none!important}.sheet{padding:0;max-width:none}}`;
+document.head.append(el('style', '', SHEET_CSS));

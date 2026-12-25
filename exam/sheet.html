@@ -1,0 +1,22 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ken Excel Academy — Question Paper</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<style>body{margin:0;background:#e8ede9;font-family:sans-serif}.bar{position:sticky;top:0;display:flex;gap:8px;justify-content:center;padding:10px;background:#064d2c}
+button{padding:12px 16px;border:0;border-radius:8px;font-weight:bold;background:#fff;color:#064d2c}</style></head>
+<body><div class="bar noprint"><button id="pdf">Download PDF / Print</button><button id="share">Share link</button></div>
+<main class="sheet" id="sheet">Loading…</main>
+<script src="/exam/common.js"></script>
+<script>
+const slug = location.pathname.split('/').pop();
+fetch('/exam/api/public/' + encodeURIComponent(slug)).then(r => r.json()).then(p => {
+  if (p.error) return (sheet.textContent = p.error);
+  drawSheet(sheet, p); document.title = p.title;
+}).catch(() => (sheet.textContent = 'Could not load. Check your internet and refresh.'));
+pdf.onclick = () => document.fonts.ready.then(() => window.print());
+share.onclick = async () => {
+  if (navigator.share) return navigator.share({ title: document.title, url: location.href }).catch(() => {});
+  await navigator.clipboard.writeText(location.href); share.textContent = 'Link copied';
+};
+</script></body></html>
