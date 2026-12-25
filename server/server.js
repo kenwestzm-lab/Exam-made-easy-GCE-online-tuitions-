@@ -20,6 +20,7 @@ const cors = require('cors');
 const connectDB = require('./config/db');
 
 const app = express();
+require('./exam')(app); // mountExam: AI test maker
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: '*', methods: ['GET','POST','PUT','DELETE'] },
