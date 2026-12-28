@@ -65,7 +65,8 @@ const {
   createContext,
   useContext
 } = React;
-const BACKEND = (/^(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname)) ? location.origin : 'https://exam-made-easy-gce-online-tuitions-1.onrender.com';
+const SOCKET_URL = (/^(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname)) ? location.origin : 'https://exam-made-easy-gce-online-tuitions-1.onrender.com';
+const BACKEND = location.origin;
 const apiFetch = async (method, path, body, token, fd) => {
   try {
     const o = {
@@ -349,7 +350,7 @@ function AuthProvider({
     apiFetch('GET', '/auth/me', null, t).then(u => {
       setProfile(u);
       document.body.className = 'app-mode';
-      const s = io(BACKEND, {
+      const s = io(SOCKET_URL, {
         auth: { token: localStorage.getItem('pms_t') },
         query: { userId: u._id },
         transports: ['websocket', 'polling'],
@@ -362,7 +363,7 @@ function AuthProvider({
     }).finally(() => setLoading(false));
   }, []);
   const cx = uid => {
-    const s = io(BACKEND, {
+    const s = io(SOCKET_URL, {
       auth: { token: localStorage.getItem('pms_t') },
         query: { userId: uid },
       transports: ['websocket', 'polling'],
