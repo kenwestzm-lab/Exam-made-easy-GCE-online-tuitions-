@@ -15,6 +15,9 @@ Rules:
 - "has_figure": true if the question depends on anything drawn or laid out on the page: diagram, graph, picture, shape, number line, number wheel, table, grid, or boxes to fill in.
 - "figure_box": when has_figure is true, the box around that whole drawing including its labels, as [x_min, y_min, x_max, y_max] on a 0 to 1000 scale of the page image (top-left is 0,0). Do not include the question sentence. Otherwise null.
 - If something cannot be read, write [unclear]. Never guess.
+- Include ONLY questions that are printed on this page. Never invent, add, complete or repeat a question. If the page has no questions, return "items": [].
+- Keep each question whole, with any information it needs (given values, a shared instruction or passage) exactly as printed, as an "instruction" item before it if shared.
+- Skip page numbers, watermarks, phone status bars, app buttons and crossed-out text.
 - "title": the paper's printed title, or "".`;
 
 // Double any backslash that would otherwise corrupt LaTeX (\frac, \times, \theta...)
@@ -47,12 +50,40 @@ Rules:
 - Use only facts and methods on the page. Every "answer" must be correct.
 - Write all mathematics as LaTeX between single dollar signs. Backslashes must be escaped for JSON. Write a money dollar sign as \\$.
 - "has_figure": true only if a question needs a drawing from the page. Then "figure_box" is the box around that drawing as [x_min, y_min, x_max, y_max] on a 0 to 1000 scale of the image. Otherwise false and null.
+- Every question must make sense on its own. The student cannot see the notes, so never say "the notes", "the page", "the passage" or "according to the text". Put any needed values or facts inside the question.
+- Ask only what can be answered from this page. Never ask about something that is only mentioned by name, or about page numbers, headings or the author.
+- One clear question each, in simple English, with only one possible correct answer. No trick questions, no repeats, no "all of the above" or "none of the above".
+- "mcq": "answer" is an exact copy of the correct option, and the other options are clearly wrong. "true_false": "answer" is "True" or "False". "one_word" and "written": "answer" gives the expected answer.
+- Before replying, solve every question yourself from the page. Rewrite or remove any you are not sure about.
+- If the page does not have enough material, write fewer questions, or return "items": [].
 - "title": a short topic name.`;
 
 function cleanBox(b) {
   if (!Array.isArray(b) || b.length !== 4) return null;
   const [x1, y1, x2, y2] = b.map(Number);
   return x1 >= 0 && y1 >= 0 && x2 <= 1000 && y2 <= 1000 && x2 - x1 >= 20 && y2 - y1 >= 20 ? [x1, y1, x2, y2] : null;
+}
+
+// Throws out generated questions that are broken, whatever the AI was told
+function checkNew(items) {
+  const norm = v => String(v).toLowerCase().replace(/\s+/g, '');
+  const seen = new Set();
+  return items.filter(q => {
+    const t = norm(q.text);
+    if (t.length < 8 || seen.has(t) || !q.answer.trim() || /\[unclear\]/i.test(q.text)) return false;
+    if (/according to the (notes|page|text|passage)|(in|from) the (notes|page|passage|text above)/i.test(q.text)) return false;
+    if (q.has_figure && !q.box) return false;
+    if (q.type === 'mcq') {
+      const opts = q.options.map(norm);
+      if (opts.length < 3 || new Set(opts).size !== opts.length || opts.includes('')) return false;
+      const letter = /^[a-h]$/i.test(q.answer.trim()) && !opts.includes(norm(q.answer));
+      if (letter) q.answer = q.options[q.answer.trim().toUpperCase().charCodeAt(0) - 65] || '';
+      if (!opts.includes(norm(q.answer))) return false;
+    }
+    if (q.type === 'true_false' && !/^(true|false)$/i.test(q.answer.trim())) return false;
+    seen.add(t);
+    return true;
+  });
 }
 
 function makeModel() {
@@ -115,7 +146,8 @@ module.exports = function mountExam(app, opts = {}) {
     try { out = parseAI(choice.message.content); }
     catch { return res.status(502).json({ error: 'AI reply was not readable. Try this page again.' }); }
     const items = cleanItems(out.items).map((q, i) => ({ ...q, box: cleanBox(out.items[i].figure_box) }));
-    res.json({ title: str(out.title, 200), items });
+    const good = req.body.mode === 'new' ? checkNew(items) : items;
+    res.json({ title: str(out.title, 200), items: good, removed: items.length - good.length });
   }));
 
   const fields = b => ({
@@ -158,3 +190,4 @@ module.exports = function mountExam(app, opts = {}) {
   app.use('/exam', r);
 };
 module.exports.parseAI = parseAI;
+module.exports.checkNew = checkNew;

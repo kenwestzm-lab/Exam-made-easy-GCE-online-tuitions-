@@ -68,7 +68,7 @@ async function toPages(file) {
   return out;
 }
 // Page pictures stay here so diagrams can be cut out of them
-let pages = [], next = 0;
+let pages = [], next = 0, removed = 0;
 const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
 // box is [x1, y1, x2, y2] as fractions of the page
 async function cut(src, box) {
@@ -91,7 +91,7 @@ read.onclick = async () => {
       say('Preparing pages…');
       const ready = [];
       for (const f of files.files) ready.push(...await toPages(f));
-      pages = ready; next = 0; items = []; slug = null;
+      pages = ready; next = 0; removed = 0; items = []; slug = null;
     }
     while (next < pages.length) {
       say('AI is reading page ' + (next + 1) + ' of ' + pages.length + '…');
@@ -102,7 +102,7 @@ read.onclick = async () => {
           if (q.box) q.figure = await cut(pages[next], pad(q.box));
           delete q.box;
         }
-        items.push(...d.items); if (!title.value) title.value = d.title;
+        items.push(...d.items); removed += d.removed || 0; if (!title.value) title.value = d.title;
         if (mode.value === 'new') { let n = 0; for (const q of items) if (q.type !== 'instruction') q.number = String(++n); }
         next++; show();
       } catch (e) {
@@ -110,7 +110,7 @@ read.onclick = async () => {
         say('AI is busy. Waiting ' + e.wait + ' seconds…'); await sleep(e.wait * 1000);
       }
     }
-    say('Finished. ' + items.length + ' items. Now check them, especially the diagrams.'); files.value = '';
+    say('Finished. ' + items.length + ' items.' + (removed ? ' Removed ' + removed + ' faulty question(s).' : '') + ' Now check them, especially the diagrams.'); files.value = '';
   } catch (e) { say(e.message + (next < pages.length ? ' — tap "Read with AI" to continue from this page.' : '')); }
   read.disabled = false;
 };
@@ -162,6 +162,7 @@ function show() {
     for (const [v, t] of [['mcq', 'Multiple choice'], ['true_false', 'True or False'], ['one_word', 'One word'], ['written', 'Written / working'], ['instruction', 'Heading or instruction']]) { const o = el('option', '', t); o.value = v; type.append(o); }
     type.value = q.type; type.onchange = () => { q.type = type.value; show(); };
     c.append(type);
+    if (/\[unclear\]/i.test([q.text, ...q.options].join(' '))) c.append(el('p', '', '⚠️ The AI could not read part of this. Fix the [unclear] part.'));
     if (q.type !== 'instruction') field(c, q, 'number', 'input', 'Number');
     field(c, q, 'text', 'textarea', 'Question (maths goes between $ signs)');
     if (q.type === 'mcq') field(c, q, 'options', 'textarea', 'Choices, one per line');
