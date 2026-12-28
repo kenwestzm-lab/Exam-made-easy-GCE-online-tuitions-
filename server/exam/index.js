@@ -5,14 +5,15 @@ const express = require('express');
 const mongoose = require('mongoose');
 
 const PROMPT = `You copy a school question paper from a page image into JSON. You are a careful typist, not an author.
-Return ONLY a JSON object: {"title": string, "items": [ {"type": "mcq"|"true_false"|"one_word"|"written"|"instruction", "number": string, "text": string, "options": [string], "marks": number|null, "answer": string, "has_figure": boolean} ]}
+Return ONLY a JSON object: {"title": string, "items": [ {"type": "mcq"|"true_false"|"one_word"|"written"|"instruction", "number": string, "text": string, "options": [string], "marks": number|null, "answer": string, "has_figure": boolean, "figure_box": [number, number, number, number] | null} ]}
 Rules:
 - Keep EXACTLY the order on the page. Copy the numbering as printed, e.g. "1", "2(a)", "iii".
 - Copy wording, numbers, signs and symbols exactly. Never solve, simplify, correct or reorder anything.
 - Write all mathematics as LaTeX between single dollar signs, e.g. $\\frac{3}{4}x^{2} - 5 = 0$, $\\sqrt{16}$, $3 \\times 10^{8}$, $H_{2}SO_{4}$. Backslashes must be escaped for JSON. Write a money dollar sign as \\$.
 - "mcq": put each choice in options, without its letter. "instruction": section headings and instructions.
 - "answer": only if the answer is visibly marked on the page, otherwise "".
-- "has_figure": true if the question depends on a diagram, graph or picture.
+- "has_figure": true if the question depends on anything drawn or laid out on the page: diagram, graph, picture, shape, number line, number wheel, table, grid, or boxes to fill in.
+- "figure_box": when has_figure is true, the box around that whole drawing including its labels, as [x_min, y_min, x_max, y_max] on a 0 to 1000 scale of the page image (top-left is 0,0). Do not include the question sentence. Otherwise null.
 - If something cannot be read, write [unclear]. Never guess.
 - "title": the paper's printed title, or "".`;
 
@@ -38,6 +39,22 @@ function cleanItems(items) {
   }));
 }
 
+// Used when the tutor wants new questions from notes instead of a copy
+const NOTES_PROMPT = count => `You are a school examiner. Write ${count} NEW questions that test only what is taught on this page of notes.
+Return ONLY a JSON object: {"title": string, "items": [ {"type": "mcq"|"true_false"|"one_word"|"written", "number": "", "text": string, "options": [string], "marks": number, "answer": string, "has_figure": boolean, "figure_box": [number, number, number, number] | null} ]}
+Rules:
+- Use a mix of the four types. "mcq" has 4 options, without letters, and exactly one is correct.
+- Use only facts and methods on the page. Every "answer" must be correct.
+- Write all mathematics as LaTeX between single dollar signs. Backslashes must be escaped for JSON. Write a money dollar sign as \\$.
+- "has_figure": true only if a question needs a drawing from the page. Then "figure_box" is the box around that drawing as [x_min, y_min, x_max, y_max] on a 0 to 1000 scale of the image. Otherwise false and null.
+- "title": a short topic name.`;
+
+function cleanBox(b) {
+  if (!Array.isArray(b) || b.length !== 4) return null;
+  const [x1, y1, x2, y2] = b.map(Number);
+  return x1 >= 0 && y1 >= 0 && x2 <= 1000 && y2 <= 1000 && x2 - x1 >= 20 && y2 - y1 >= 20 ? [x1, y1, x2, y2] : null;
+}
+
 function makeModel() {
   return mongoose.models.ExamPaper || mongoose.model('ExamPaper', new mongoose.Schema({
     slug: { type: String, unique: true },
@@ -49,7 +66,7 @@ function makeModel() {
 module.exports = function mountExam(app, opts = {}) {
   const Paper = opts.Model || makeModel();
   const r = express.Router();
-  const json = express.json({ limit: '8mb' });
+  const json = express.json({ limit: '12mb' });
 
   // Tutor routes are locked. Pass {requireTutor} to use your own login instead.
   const requireTutor = opts.requireTutor || ((req, res, next) => {
@@ -71,6 +88,8 @@ module.exports = function mountExam(app, opts = {}) {
 
   r.post('/api/read-page', requireTutor, json, safe(async (req, res) => {
     const image = req.body.image || '';
+    const count = Math.min(Math.max(Math.round(Number(req.body.count)) || 5, 1), 10);
+    const prompt = req.body.mode === 'new' ? NOTES_PROMPT(count) : PROMPT;
     if (!/^data:image\/jpeg;base64,/.test(image)) return res.status(400).json({ error: 'No page image received' });
     if (!process.env.GROQ_API_KEY) return res.status(500).json({ error: 'GROQ_API_KEY is not set on the server' });
     const ai = await fetch(process.env.GROQ_URL || 'https://api.groq.com/openai/v1/chat/completions', {
@@ -82,7 +101,7 @@ module.exports = function mountExam(app, opts = {}) {
         max_completion_tokens: 4500,
         reasoning_effort: 'none',
         response_format: { type: 'json_object' },
-        messages: [{ role: 'user', content: [{ type: 'text', text: PROMPT }, { type: 'image_url', image_url: { url: image } }] }]
+        messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: image } }] }]
       }),
       signal: AbortSignal.timeout(90000)
     });
@@ -95,7 +114,8 @@ module.exports = function mountExam(app, opts = {}) {
     let out;
     try { out = parseAI(choice.message.content); }
     catch { return res.status(502).json({ error: 'AI reply was not readable. Try this page again.' }); }
-    res.json({ title: str(out.title, 200), items: cleanItems(out.items) });
+    const items = cleanItems(out.items).map((q, i) => ({ ...q, box: cleanBox(out.items[i].figure_box) }));
+    res.json({ title: str(out.title, 200), items });
   }));
 
   const fields = b => ({

@@ -8,10 +8,15 @@
 .card{background:#fff;border-radius:10px;padding:12px;margin:0 auto 12px;max-width:800px}
 input,select,textarea{width:100%;padding:10px;margin:4px 0;border:1px solid #bbb;border-radius:6px;font:inherit}
 button{padding:11px 14px;border:0;border-radius:8px;background:#064d2c;color:#fff;font-weight:bold;margin:4px 4px 4px 0}
-button.alt{background:#ddd;color:#000}a{word-break:break-all}label{font-size:13px;color:#444}</style></head>
+button.alt{background:#ddd;color:#000}a{word-break:break-all}label{font-size:13px;color:#444}
+.thumb{display:block;max-width:100%;max-height:220px;border:1px solid #bbb;margin:4px 0}
+#cutter{position:fixed;inset:0;background:#000e;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;color:#fff;text-align:center}
+#cutter[hidden]{display:none}#cutter canvas{max-width:100%;max-height:70vh;touch-action:none;background:#fff}</style></head>
 <body>
 <div class="card noprint"><h2>Make a Test or Assignment</h2>
 <input id="key" type="password" placeholder="Tutor key">
+<select id="mode"><option value="copy">Copy my paper exactly</option><option value="new">Make new questions from my notes</option></select>
+<select id="count" hidden><option value="3">3 questions per page</option><option value="5" selected>5 questions per page</option><option value="8">8 questions per page</option></select>
 <select id="kind"><option>Test</option><option>Assignment</option></select>
 <input id="subject" placeholder="Subject (e.g. Mathematics)">
 <input id="title" placeholder="Title (AI fills this if the paper has one)">
@@ -24,6 +29,8 @@ button.alt{background:#ddd;color:#000}a{word-break:break-all}label{font-size:13p
 <div class="card noprint" id="actions" hidden><b>Check every question against your paper before saving.</b><br>
 <button id="add" class="alt">Add question</button><button id="preview" class="alt">Preview</button><button id="save">Save and get link</button><p id="link"></p></div>
 <main class="sheet" id="sheet" hidden></main>
+<div id="cutter" class="noprint" hidden><p id="cuthint"></p><canvas id="cutview"></canvas>
+<div><button id="cutprev" class="alt">◀ Page</button><button id="cutnext" class="alt">Page ▶</button><button id="cutcancel" class="alt">Cancel</button><button id="cutok">Use this cut</button></div></div>
 <script src="/exam/common.js"></script>
 <script>
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -60,34 +67,87 @@ async function toPages(file) {
   }
   return out;
 }
-let pending = [];
+// Page pictures stay here so diagrams can be cut out of them
+let pages = [], next = 0;
+const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+// box is [x1, y1, x2, y2] as fractions of the page
+async function cut(src, box) {
+  const i = await load(src), x = box[0] * i.width, y = box[1] * i.height;
+  const w = (box[2] - box[0]) * i.width, h = (box[3] - box[1]) * i.height;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(i, x, y, w, h, 0, 0, w, h);
+  let max = 900, out = shrink(c, c.width, c.height, max, 0.8);
+  while (out.length > 250000) { max -= 150; out = shrink(c, c.width, c.height, max, 0.7); }
+  return out;
+}
+// A little margin so labels at the edges are not chopped off
+const pad = b => [b[0] - 15, b[1] - 15, b[2] + 15, b[3] + 15].map(v => Math.min(1000, Math.max(0, v)) / 1000);
+
 read.onclick = async () => {
   read.disabled = true;
   try {
-    if (!pending.length) {
+    if (next >= pages.length) {
       if (!files.files.length) throw new Error('Choose a photo or PDF first');
       say('Preparing pages…');
-      for (const f of files.files) pending.push(...await toPages(f));
-      items = []; slug = null;
+      const ready = [];
+      for (const f of files.files) ready.push(...await toPages(f));
+      pages = ready; next = 0; items = []; slug = null;
     }
-    const total = pending.length;
-    let done = 0;
-    while (pending.length) {
-      say('AI is reading page ' + (done + 1) + ' of ' + total + '…');
+    while (next < pages.length) {
+      say('AI is reading page ' + (next + 1) + ' of ' + pages.length + '…');
       try {
-        const d = await api('/read-page', 'POST', { image: pending[0] });
+        const d = await api('/read-page', 'POST', { image: pages[next], mode: mode.value, count: Number(count.value) });
+        for (const q of d.items) {
+          q.page = next;
+          if (q.box) q.figure = await cut(pages[next], pad(q.box));
+          delete q.box;
+        }
         items.push(...d.items); if (!title.value) title.value = d.title;
-        pending.shift(); done++; show();
+        if (mode.value === 'new') { let n = 0; for (const q of items) if (q.type !== 'instruction') q.number = String(++n); }
+        next++; show();
       } catch (e) {
         if (e.status !== 429 || e.wait > 300) throw e;
         say('AI is busy. Waiting ' + e.wait + ' seconds…'); await sleep(e.wait * 1000);
       }
     }
-    say('Finished. ' + items.length + ' items. Now check them.'); files.value = '';
-  } catch (e) { say(e.message + (pending.length ? ' — tap "Read with AI" to continue from this page.' : '')); }
+    say('Finished. ' + items.length + ' items. Now check them, especially the diagrams.'); files.value = '';
+  } catch (e) { say(e.message + (next < pages.length ? ' — tap "Read with AI" to continue from this page.' : '')); }
   read.disabled = false;
 };
-files.onchange = () => { pending = []; };
+const restart = () => { pages = []; next = 0; };
+files.onchange = restart;
+mode.onchange = () => { count.hidden = mode.value !== 'new'; restart(); };
+
+// Cut a diagram by hand: drag a box over the page
+let cutQ, cutPages, cutAt, cutImg, drag, box;
+function paintCut() {
+  const g = cutview.getContext('2d');
+  g.drawImage(cutImg, 0, 0, cutview.width, cutview.height);
+  if (box) { g.strokeStyle = '#e00'; g.lineWidth = Math.max(3, cutview.width / 250); g.strokeRect(box[0] * cutview.width, box[1] * cutview.height, (box[2] - box[0]) * cutview.width, (box[3] - box[1]) * cutview.height); }
+}
+async function cutPage(n) {
+  cutAt = n; box = drag = null; cutImg = await load(cutPages[n]);
+  cutview.width = cutImg.width; cutview.height = cutImg.height; paintCut();
+  cuthint.textContent = 'Drag your finger across the diagram (page ' + (n + 1) + ' of ' + cutPages.length + ')';
+  cutprev.hidden = cutnext.hidden = cutPages.length < 2;
+}
+async function openCutter(q, list, at) { cutQ = q; cutPages = list; await cutPage(at); cutter.hidden = false; }
+const point = e => { const r = cutview.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top].map((v, i) => Math.min(1, Math.max(0, v / (i ? r.height : r.width)))); };
+cutview.onpointerdown = e => { cutview.setPointerCapture(e.pointerId); drag = point(e); box = null; paintCut(); };
+cutview.onpointermove = e => {
+  if (!drag) return;
+  const p = point(e);
+  box = [Math.min(p[0], drag[0]), Math.min(p[1], drag[1]), Math.max(p[0], drag[0]), Math.max(p[1], drag[1])];
+  paintCut();
+};
+cutview.onpointerup = cutview.onpointercancel = () => { drag = null; };
+cutprev.onclick = () => cutPage((cutAt + cutPages.length - 1) % cutPages.length);
+cutnext.onclick = () => cutPage((cutAt + 1) % cutPages.length);
+cutcancel.onclick = () => { cutter.hidden = true; };
+cutok.onclick = async () => {
+  if (!box || box[2] - box[0] < 0.03 || box[3] - box[1] < 0.02) { cuthint.textContent = 'Drag a bigger box around the diagram first'; return; }
+  cutQ.figure = await cut(cutPages[cutAt], box); cutQ.has_figure = true; cutter.hidden = true; show();
+};
 function field(card, q, name, tag, label) {
   card.append(el('label', '', label));
   const i = el(tag); i.value = name === 'options' ? q.options.join('\n') : (q[name] ?? '');
@@ -106,11 +166,20 @@ function show() {
     field(c, q, 'text', 'textarea', 'Question (maths goes between $ signs)');
     if (q.type === 'mcq') field(c, q, 'options', 'textarea', 'Choices, one per line');
     if (q.type !== 'instruction') { field(c, q, 'marks', 'input', 'Marks'); field(c, q, 'answer', 'input', 'Answer (private, never on the shared sheet)'); }
-    if (q.has_figure && !q.figure) c.append(el('p', '', '⚠️ This question needs a diagram. Attach it below.'));
     if (q.type !== 'instruction') {
-      c.append(el('label', '', q.figure ? 'Diagram attached. Choose again to replace it' : 'Diagram (optional)'));
+      if (q.has_figure && !q.figure) c.append(el('p', '', '⚠️ This question needs a diagram. Cut it from the page or attach it below.'));
+      if (q.figure) {
+        const img = el('img', 'thumb'); img.src = q.figure;
+        const off = el('button', 'alt', 'Remove diagram'); off.onclick = () => { q.figure = ''; q.has_figure = false; show(); };
+        c.append(el('label', '', 'Diagram (check that nothing is cut off)'), img, off);
+      }
+      if (pages.length) {
+        const b = el('button', 'alt', q.figure ? '✂️ Cut again' : '✂️ Cut from page');
+        b.onclick = () => openCutter(q, pages, q.page || 0); c.append(b);
+      }
+      c.append(el('label', '', 'Or cut it from another photo'));
       const f = el('input'); f.type = 'file'; f.accept = 'image/*';
-      f.onchange = async () => { q.figure = await photo(f.files[0], 900, 0.7); show(); };
+      f.onchange = async () => { if (f.files[0]) openCutter(q, [await photo(f.files[0], 1800, 0.85)], 0); };
       c.append(f);
     }
     view.dataset.view = n; c.append(view);
@@ -139,7 +208,7 @@ mine.onclick = async () => {
     for (const p of all) {
       const row = el('div'), open = el('button', 'alt', p.kind + ': ' + p.title), rm = el('button', 'alt', '🗑');
       open.onclick = async () => {
-        const d = await api('/papers/' + p.slug + '/full'); slug = d.slug; items = d.items; pending = [];
+        const d = await api('/papers/' + p.slug + '/full'); slug = d.slug; items = d.items; restart();
         for (const k of ['kind', 'subject', 'title', 'duration', 'due']) document.getElementById(k).value = d[k] || '';
         show(); link.textContent = location.origin + '/exam/s/' + slug;
       };
