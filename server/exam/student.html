@@ -1,0 +1,157 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ken Excel Academy — Student</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<style>*{box-sizing:border-box}body{margin:0;padding:12px;background:#e8ede9;font:15px sans-serif}
+.card{background:#fff;border-radius:10px;padding:12px;margin:0 auto 12px;max-width:800px}
+input,select,textarea{width:100%;padding:10px;margin:4px 0;border:1px solid #bbb;border-radius:6px;font:inherit}
+button{padding:11px 14px;border:0;border-radius:8px;background:#064d2c;color:#fff;font-weight:bold;margin:4px 4px 4px 0}
+button.alt{background:#ddd;color:#000}.pick{display:block;width:100%;text-align:left;background:#fff;color:#000;border:2px solid #ddd;font-weight:normal}
+.pick.on{border-color:#064d2c;background:#e6f4ec}.pick.good{border-color:#15803d;background:#dcfce7}.pick.bad{border-color:#b91c1c;background:#fee2e2}
+.fig{max-width:100%}.flip{min-height:150px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:18px}
+#timer{position:sticky;top:0;background:#064d2c;color:#fff;text-align:center;font-size:20px;padding:8px;border-radius:8px}
+#timer:empty{display:none}p{white-space:pre-wrap;overflow-wrap:anywhere}</style></head>
+<body><div id="timer"></div><main id="view"></main>
+<script src="/exam/common.js"></script>
+<script>
+const card = (...kids) => { const c = el('div', 'card'); c.append(...kids); return c; };
+const button = (text, fn, cls) => { const b = el('button', cls, text); b.onclick = fn; return b; };
+let clock = null;
+function page(...kids) { clearInterval(clock); timer.textContent = ''; view.textContent = ''; view.append(...kids); drawMath(view); window.scrollTo(0, 0); }
+const oops = e => page(card(el('p', '', e.message), button('Back', home)));
+
+async function home() {
+  if (boot.tab === 'study') return study();
+  try {
+    let list = await api('/mine');
+    if (boot.kind) list = list.filter(p => p.kind === boot.kind);
+    const rows = list.map(p => {
+      const fresh = !p.started && Date.now() - new Date(p.createdAt) < 172800000;
+      const start = button(p.done ? 'See my result' : p.started ? 'Continue' : 'Start', () => {
+        if (!p.started && !p.done && p.kind === 'Test' && parseInt(p.duration) && !sure(start, 'Timer starts now. Tap again to begin')) return;
+        take(p);
+      }, p.done ? 'alt' : '');
+      return card(el('b', '', p.title + (fresh ? '  🆕' : '')), el('p', '', [p.subject, p.kind, p.duration && p.kind === 'Test' && parseInt(p.duration) + ' min', p.due && 'Due ' + p.due].filter(Boolean).join(' · ')),
+        el('p', '', p.done ? 'Score: ' + p.score + ' / ' + p.total + (p.status === 'marked' ? '' : ' (waiting for your tutor to mark)') : ''),
+        start);
+    });
+    page(...(rows.length ? rows : [card(el('p', '', 'Nothing here yet. Papers from the tutors you have subscribed to will appear here.'))]));
+  } catch (e) { oops(e); }
+}
+
+async function take(p) {
+  try {
+    const d = await api('/take/' + p.slug, 'POST', {});
+    d.done ? result(d) : paper(d);
+  } catch (e) { oops(e); }
+}
+
+function paper(d) {
+  const saveKey = 'exam-' + d.slug;
+  let answers = [];
+  try { answers = JSON.parse(localStorage.getItem(saveKey)) || []; } catch (e) {}
+  const keep = (i, v) => { answers[i] = v; try { localStorage.setItem(saveKey, JSON.stringify(answers)); } catch (e) {} };
+  const parts = [card(el('h3', '', d.title), el('p', '', d.subject || ''))];
+  d.items.forEach((q, i) => {
+    if (q.type === 'instruction') return parts.push(card(el('b', '', q.text)));
+    const c = card(el('p', '', (q.number ? q.number + '. ' : '') + q.text + (q.marks ? '  [' + q.marks + ']' : '')));
+    if (q.figure) { const im = el('img', 'fig'); im.src = q.figure; c.append(im); }
+    const choices = q.type === 'mcq' ? q.options : q.type === 'true_false' ? ['True', 'False'] : null;
+    if (choices) {
+      const btns = choices.map(o => button(o, () => { keep(i, o); btns.forEach(b => b.classList.toggle('on', b === btns[choices.indexOf(o)])); }, 'pick' + (answers[i] === o ? ' on' : '')));
+      c.append(...btns);
+    } else {
+      const t = el(q.type === 'one_word' ? 'input' : 'textarea'); if (q.type !== 'one_word') t.rows = 5;
+      t.value = answers[i] || ''; t.placeholder = 'Your answer'; t.oninput = () => keep(i, t.value); c.append(t);
+    }
+    parts.push(c);
+  });
+  let sending = false;
+  const msg = el('p');
+  const send = async () => {
+    if (sending) return; sending = true; submit.disabled = true; msg.textContent = 'Sending and marking…';
+    try {
+      const r = await api('/submit/' + d.slug, 'POST', { answers });
+      try { localStorage.removeItem(saveKey); } catch (e) {}
+      result(r);
+    } catch (e) { sending = false; submit.disabled = false; msg.textContent = e.message + ' Your answers are still here. Tap Submit again.'; }
+  };
+  const submit = button('Submit', () => { if (sure(submit, 'Tap again to submit. You cannot change answers after')) send(); });
+  parts.push(card(submit, msg));
+  page(...parts);
+  if (d.secondsLeft != null) {
+    const end = Date.now() + d.secondsLeft * 1000;
+    const tick = () => {
+      const s = Math.max(0, Math.round((end - Date.now()) / 1000));
+      timer.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+      if (!s) { clearInterval(clock); send(); }
+    };
+    clock = setInterval(tick, 1000); tick();
+  }
+}
+
+function result(d) {
+  const parts = [card(el('h3', '', d.title), el('h2', '', d.score + ' / ' + d.total), el('p', '', (d.status === 'marked' ? '' : 'Some answers are waiting for your tutor. ') + (d.late ? 'Submitted late. ' : '') + (d.feedback ? '\nTutor: ' + d.feedback : '')), button('Back', home, 'alt'))];
+  d.items.forEach(q => {
+    if (q.type === 'instruction') return;
+    const c = card(el('p', '', (q.number ? q.number + '. ' : '') + q.text));
+    if (q.figure) { const im = el('img', 'fig'); im.src = q.figure; c.append(im); }
+    c.append(el('p', '', 'You: ' + (q.given || '(blank)')), el('b', '', q.mark == null ? 'Not marked yet' : q.mark + ' / ' + (q.marks || 1) + (q.byAI ? ' (marked by AI, your tutor can change it)' : '')));
+    if (q.comment) c.append(el('p', '', q.comment));
+    if (q.answer) c.append(el('p', '', 'Answer: ' + q.answer));
+    if (q.explanation) c.append(el('p', '', 'Why: ' + q.explanation));
+    parts.push(c);
+  });
+  page(...parts);
+}
+
+function study() {
+  const type = el('select');
+  for (const [v, t] of [['flashcards', 'Flashcards'], ['quiz', 'Practice quiz'], ['notes', 'Short notes']]) { const o = el('option', '', t); o.value = v; type.append(o); }
+  const file = el('input'); file.type = 'file'; file.accept = 'image/*';
+  const text = el('textarea'); text.rows = 6; text.placeholder = 'Or paste your notes here';
+  const msg = el('p');
+  const go = button('Make it', async () => {
+    go.disabled = true; msg.textContent = 'AI is working…';
+    try {
+      const d = await api('/study', 'POST', { type: type.value, text: text.value, image: file.files[0] ? await photo(file.files[0], 1600, 0.8) : undefined });
+      const back = button('Make another', study, 'alt');
+      if (d.cards) cards(d, back); else if (d.questions) quiz(d, back); else notes(d, back);
+    } catch (e) { msg.textContent = e.message; go.disabled = false; }
+  });
+  page(card(el('h3', '', 'Study tools'), el('p', '', 'Turn a photo of your notes into flashcards, a quiz or short notes.'), type, el('label', '', 'Photo of one page'), file, text, go, msg));
+}
+function cards(d, back) {
+  let n = 0, turned = false;
+  const face = el('div', 'card flip'), count = el('p');
+  const draw = () => { face.textContent = turned ? d.cards[n].back : d.cards[n].front; count.textContent = (n + 1) + ' of ' + d.cards.length + (turned ? ' · answer' : ' · tap the card to see the answer'); drawMath(face); };
+  face.onclick = () => { turned = !turned; draw(); };
+  const step = k => () => { n = (n + k + d.cards.length) % d.cards.length; turned = false; draw(); };
+  page(card(el('h3', '', d.title), count), face, card(button('◀ Back', step(-1), 'alt'), button('Next ▶', step(1)), back)); draw();
+}
+function quiz(d, back) {
+  let score = 0, done = 0;
+  const total = el('h3', '', d.title);
+  const parts = d.questions.map((q, i) => {
+    const c = card(el('p', '', (i + 1) + '. ' + q.text)), why = el('p');
+    const btns = q.options.map(o => button(o, () => {
+      btns.forEach((b, k) => { b.disabled = true; if (q.options[k] === q.answer) b.classList.add('good'); });
+      if (o === q.answer) score++; else btns[q.options.indexOf(o)].classList.add('bad');
+      why.textContent = q.explanation; drawMath(why);
+      if (++done === d.questions.length) total.textContent = d.title + ' — you got ' + score + ' of ' + done;
+    }, 'pick'));
+    c.append(...btns, why); return c;
+  });
+  page(card(total), ...parts, card(back));
+}
+function notes(d, back) {
+  const listen = button('🔊 Listen', () => {
+    if (!window.speechSynthesis) { listen.textContent = 'This phone cannot read aloud'; return; }
+    if (speechSynthesis.speaking) return speechSynthesis.cancel();
+    speechSynthesis.speak(new SpeechSynthesisUtterance([d.title, d.summary, ...d.points].join('. ').replace(/\$/g, '')));
+  });
+  page(card(el('h3', '', d.title), el('p', '', d.summary), ...d.points.map(x => el('p', '', '• ' + x)), listen, back));
+}
+if (boot.token) home(); else page(card(el('p', '', 'Open this page from inside the app.')));
+</script></body></html>

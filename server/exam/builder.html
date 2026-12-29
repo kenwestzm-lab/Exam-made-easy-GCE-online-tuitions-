@@ -14,46 +14,38 @@ button.alt{background:#ddd;color:#000}a{word-break:break-all}label{font-size:13p
 #cutter[hidden]{display:none}#cutter canvas{max-width:100%;max-height:70vh;touch-action:none;background:#fff}</style></head>
 <body>
 <div class="card noprint"><h2>Make a Test or Assignment</h2>
-<input id="key" type="password" placeholder="Tutor key">
 <select id="mode"><option value="copy">Copy my paper exactly</option><option value="new">Make new questions from my notes</option></select>
 <select id="count" hidden><option value="3">3 questions per page</option><option value="5" selected>5 questions per page</option><option value="8">8 questions per page</option></select>
 <select id="kind"><option>Test</option><option>Assignment</option></select>
-<input id="subject" placeholder="Subject (e.g. Mathematics)">
+<select id="subject"><option value="">Choose subject…</option></select>
 <input id="title" placeholder="Title (AI fills this if the paper has one)">
-<input id="duration" placeholder="Time allowed (e.g. 1 hour)">
+<input id="duration" type="number" min="0" placeholder="Time allowed in minutes (tests)">
 <label>Due date (assignments)</label><input id="due" type="date">
 <label>Photos, screenshots or a PDF, in page order</label><input id="files" type="file" accept="image/*,application/pdf" multiple>
 <button id="read">Read with AI</button><button id="mine" class="alt">My saved papers</button>
 <p id="status"></p><div id="list"></div></div>
 <div id="edit" class="noprint"></div>
 <div class="card noprint" id="actions" hidden><b>Check every question against your paper before saving.</b><br>
-<button id="add" class="alt">Add question</button><button id="preview" class="alt">Preview</button><button id="save">Save and get link</button><p id="link"></p></div>
+<button id="add" class="alt">Add question</button><button id="suggest" class="alt">Fill missing answers with AI</button><button id="preview" class="alt">Preview</button><button id="save">Save</button><button id="copy" class="alt" hidden>Save as new copy</button><button id="publish" hidden>Send to my students</button><p id="link"></p></div>
 <main class="sheet" id="sheet" hidden></main>
+<div id="marking" class="noprint"></div>
 <div id="cutter" class="noprint" hidden><p id="cuthint"></p><canvas id="cutview"></canvas>
 <div><button id="cutprev" class="alt">◀ Page</button><button id="cutnext" class="alt">Page ▶</button><button id="cutcancel" class="alt">Cancel</button><button id="cutok">Use this cut</button></div></div>
 <script src="/exam/common.js"></script>
 <script>
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 let items = [], slug = null;
-key.value = sessionStorage.examKey || '';
 const say = t => (status_.textContent = t), status_ = document.getElementById('status');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function api(path, method, body) {
-  sessionStorage.examKey = key.value;
-  const r = await fetch('/exam/api' + path, { method: method || 'GET', headers: { 'Content-Type': 'application/json', 'x-tutor-key': key.value }, body: body && JSON.stringify(body) });
-  const d = await r.json().catch(() => ({ error: 'Server returned ' + r.status }));
-  if (!r.ok) throw Object.assign(new Error(d.error || 'Failed'), { status: r.status, wait: d.wait });
-  return d;
-}
-// Shrink to a JPEG so it uploads fast on mobile data
-function shrink(source, w, h, max, quality) {
-  const s = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
-  c.width = Math.round(w * s); c.height = Math.round(h * s);
-  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
-  g.drawImage(source, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', quality);
-}
-async function photo(file, max, q) { const b = await createImageBitmap(file); return shrink(b, b.width, b.height, max, q); }
+let published = false;
+if (boot.kind) kind.value = boot.kind;
+(async () => {
+  let mineOnly = [];
+  try { mineOnly = (await api('/api/tutor-pay/my-details')).subjects || []; } catch (e) {}
+  const list = mineOnly.length ? boot.subjects.filter(s => mineOnly.map(Number).includes(s.id)) : boot.subjects;
+  for (const s of list.length ? list : boot.subjects) { const o = el('option', '', s.n); o.value = s.id; subject.append(o); }
+  if (!boot.token) say('Open this page from inside the app, under Create Tests or Assignments.');
+})();
 async function toPages(file) {
   if (file.type !== 'application/pdf') return [await photo(file, 1800, 0.85)];
   const doc = await pdfjsLib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
@@ -91,7 +83,7 @@ read.onclick = async () => {
       say('Preparing pages…');
       const ready = [];
       for (const f of files.files) ready.push(...await toPages(f));
-      pages = ready; next = 0; removed = 0; items = []; slug = null;
+      pages = ready; next = 0; removed = 0; items = []; slug = null; published = false; publish.hidden = copy.hidden = true; link.textContent = '';
     }
     while (next < pages.length) {
       say('AI is reading page ' + (next + 1) + ' of ' + pages.length + '…');
@@ -192,29 +184,79 @@ function show() {
 function refresh() {
   edit.querySelectorAll('[data-view]').forEach(v => { const q = items[v.dataset.view]; v.textContent = [q.text, ...(q.type === 'mcq' ? q.options : [])].join('   •   '); drawMath(v); });
 }
-const paper = () => ({ kind: kind.value, subject: subject.value, title: title.value, duration: duration.value, due: due.value, items });
+const paper = () => ({ kind: kind.value, subject_id: subject.value, subject: subject.value ? subject.selectedOptions[0].textContent : '', title: title.value, duration: duration.value, due: due.value, items });
 add.onclick = () => { items.push({ type: 'written', number: '', text: '', options: [], marks: null, answer: '' }); show(); };
 preview.onclick = () => { sheet.hidden = false; drawSheet(sheet, paper()); sheet.scrollIntoView(); };
-save.onclick = async () => {
+function shared() {
+  const a = el('a', '', location.origin + '/exam/s/' + slug); a.href = a.textContent; a.target = '_blank';
+  link.textContent = (published ? 'Your subscribed students can see this now. ' : 'Saved, not yet sent to students. ') + 'Share or print link: '; link.append(a);
+  publish.hidden = copy.hidden = false; publish.textContent = published ? 'Hide from students' : 'Send to my students';
+}
+async function store() {
+  const d = await api(slug ? '/papers/' + slug : '/papers', slug ? 'PUT' : 'POST', paper());
+  if (!slug) published = false;
+  slug = d.slug;
+  if (!subject.value) published = false;
+}
+save.onclick = async () => { try { await store(); shared(); } catch (e) { link.textContent = e.message; } };
+copy.onclick = () => { slug = null; save.onclick(); };
+publish.onclick = async () => {
   try {
-    const d = await api(slug ? '/papers/' + slug : '/papers', slug ? 'PUT' : 'POST', paper());
-    slug = d.slug;
-    const a = el('a', '', location.origin + '/exam/s/' + slug); a.href = a.textContent; a.target = '_blank';
-    link.textContent = 'Saved. Share this link: '; link.append(a);
+    if (!published) await store();
+    published = (await api('/papers/' + slug + '/publish', 'POST', { published: !published })).published;
+    shared();
   } catch (e) { link.textContent = e.message; }
 };
+suggest.onclick = async () => {
+  suggest.disabled = true; link.textContent = 'AI is working out answers…';
+  try {
+    const d = await api('/suggest-answers', 'POST', { items: items.map(({ figure, ...q }) => ({ ...q, has_figure: q.has_figure || !!figure })) });
+    let n = 0;
+    for (const a of d.answers) if (items[a.i] && !items[a.i].answer && a.answer) { items[a.i].answer = a.answer; n++; }
+    show(); link.textContent = 'Added ' + n + ' answers. Check every one: the AI can be wrong.';
+  } catch (e) { link.textContent = e.message; }
+  suggest.disabled = false;
+};
+async function openPaper(p) {
+  const d = await api('/papers/' + p.slug + '/full'); slug = d.slug; published = !!d.published; items = d.items; restart(); marking.textContent = '';
+  kind.value = d.kind; title.value = d.title; due.value = d.due || ''; subject.value = d.subject_id == null ? '' : d.subject_id; duration.value = parseInt(d.duration) || '';
+  show(); shared();
+}
+async function marks(p) {
+  const d = await api('/papers/' + p.slug + '/attempts'); marking.textContent = '';
+  const top = el('div', 'card'); top.append(el('h3', '', p.title + ': ' + d.attempts.length + ' answered')); marking.append(top);
+  for (const a of d.attempts) {
+    const c = el('div', 'card'), inputs = [];
+    c.append(el('b', '', (a.student_id && a.student_id.name) || 'Student'), el('p', '', a.score + ' / ' + a.total + (a.status === 'marked' ? '' : ' — needs your marking') + (a.late ? ' — late' : '')));
+    const more = el('details'); more.append(el('summary', '', 'See answers and change marks'));
+    d.items.forEach((q, i) => {
+      if (q.type === 'instruction') return;
+      const row = el('div'); row.style.borderTop = '1px solid #ddd';
+      row.append(el('p', '', (q.number || i + 1) + '. ' + q.text), el('p', '', 'Student: ' + (a.answers[i] || '(blank)')));
+      if (q.answer) row.append(el('p', '', 'Answer key: ' + q.answer));
+      const m = el('input'); m.type = 'number'; m.step = '0.5'; m.min = 0; m.max = q.marks || 1; m.value = a.marks[i] ?? '';
+      m.placeholder = 'Mark out of ' + (q.marks || 1); inputs[i] = m;
+      row.append(el('label', '', 'Mark out of ' + (q.marks || 1) + (a.byAI[i] ? ' (AI suggested)' : '')), m); more.append(row);
+    });
+    const fb = el('textarea'); fb.placeholder = 'Feedback for the student'; fb.value = a.feedback || '';
+    const ok = el('button', '', 'Save marks');
+    ok.onclick = async () => {
+      try { await api('/attempts/' + a._id, 'PUT', { marks: d.items.map((_, i) => inputs[i] ? inputs[i].value : 0), feedback: fb.value }); ok.textContent = 'Saved ✓'; }
+      catch (e) { ok.textContent = e.message; }
+    };
+    more.append(fb, ok); c.append(more); marking.append(c);
+  }
+  drawMath(marking); marking.scrollIntoView();
+}
 mine.onclick = async () => {
   try {
     const all = await api('/papers'); list.textContent = all.length ? '' : 'Nothing saved yet.';
     for (const p of all) {
-      const row = el('div'), open = el('button', 'alt', p.kind + ': ' + p.title), rm = el('button', 'alt', '🗑');
-      open.onclick = async () => {
-        const d = await api('/papers/' + p.slug + '/full'); slug = d.slug; items = d.items; restart();
-        for (const k of ['kind', 'subject', 'title', 'duration', 'due']) document.getElementById(k).value = d[k] || '';
-        show(); link.textContent = location.origin + '/exam/s/' + slug;
-      };
-      rm.onclick = async () => { if (confirm('Delete "' + p.title + '"?')) { await api('/papers/' + p.slug, 'DELETE'); mine.click(); } };
-      row.append(open, rm); list.append(row);
+      const row = el('div'), open = el('button', 'alt', p.kind + ': ' + p.title + (p.published ? ' ✅' : '')), res = el('button', 'alt', 'Marks (' + p.submitted + (p.waiting ? ', ' + p.waiting + ' to mark' : '') + ')'), rm = el('button', 'alt', '🗑');
+      open.onclick = () => openPaper(p).catch(e => say(e.message));
+      res.onclick = () => marks(p).catch(e => say(e.message));
+      rm.onclick = async () => { if (sure(rm, 'Tap again to delete it and all student answers')) { try { await api('/papers/' + p.slug, 'DELETE'); mine.onclick(); } catch (e) { say(e.message); } } };
+      row.append(open, res, rm); list.append(row);
     }
   } catch (e) { say(e.message); }
 };

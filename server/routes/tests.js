@@ -21,7 +21,8 @@ router.delete('/:id', auth, tutorOrAdmin, async (req, res) => {
 });
 
 router.get('/questions', auth, async (req, res) => {
-  try { res.json(await Question.find()); }
+  // Students never receive the answer key
+  try { res.json(await Question.find().select(req.user.role === 'student' ? '-answer -explanation' : '')); }
   catch(e) { res.status(500).json({ error: e.message }); }
 });
 

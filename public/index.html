@@ -9267,6 +9267,10 @@ function StudentApp() {
     icon: '✏️',
     label: 'Tests'
   }, {
+    id: 'study',
+    icon: '🧠',
+    label: 'Study Tools'
+  }, {
     id: 'progress',
     icon: '📊',
     label: 'My Progress'
@@ -9304,14 +9308,15 @@ function StudentApp() {
       subs: subs,
       pays: pays
     }),
-    assignments: /*#__PURE__*/React.createElement(AssignmentsPage, {
+    assignments: /*#__PURE__*/React.createElement(ExamFrame, { key: 'AssignmentsPage', page: 'student', kind: 'Assignment', label: 'My assignments', Classic: AssignmentsPage, classicProps: {
       subs: subs,
       pays: pays
-    }),
-    tests: /*#__PURE__*/React.createElement(TestsPage, {
+    } }),
+    tests: /*#__PURE__*/React.createElement(ExamFrame, { key: 'TestsPage', page: 'student', kind: 'Test', label: 'My tests', Classic: TestsPage, classicProps: {
       subs: subs,
       pays: pays
-    }),
+    } }),
+    study: React.createElement(ExamFrame, { key: 'study', page: 'student', tab: 'study' }),
     progress: /*#__PURE__*/React.createElement(StudentProgress, null),
     pay: /*#__PURE__*/React.createElement(SubscribePage, null),
     anns: /*#__PURE__*/React.createElement(AnnouncementsPage, null),
@@ -9705,6 +9710,16 @@ function ScheduleClass({
     onClick: save,
     disabled: saving
   }, saving ? '⏳ Scheduling...' : '🎥 Schedule Class')));
+}
+
+// Tests, assignments and study tools made with AI open inside the app
+function ExamFrame({ page, kind, tab, label, Classic, classicProps }) {
+  const [old, setOld] = useState(false);
+  const src = BACKEND + '/exam/' + page + '#' + new URLSearchParams({ t: tok() || '', s: JSON.stringify(SUBJECTS.map(s => ({ id: s.id, n: s.n }))), kind: kind || '', tab: tab || '' });
+  return React.createElement('div', null,
+    Classic && React.createElement('div', { style: { display: 'flex', gap: 8, marginBottom: 10 } },
+      [[false, '✨ ' + label], [true, 'Old version']].map(([v, t]) => React.createElement('button', { key: t, type: 'button', style: BT(old === v ? 'p' : 'gh', true), onClick: () => setOld(v) }, t))),
+    old ? React.createElement(Classic, classicProps) : React.createElement('iframe', { src, title: label || 'Study tools', style: { width: '100%', height: 'calc(100vh - 190px)', minHeight: 480, border: 0, borderRadius: 12 } }));
 }
 
 // TUTOR - Create Test
@@ -11203,8 +11218,8 @@ function TutorApp() {
     pay: React.createElement(TutorPayPanel, null),
     membership: React.createElement(TutorPayPanel, { mode: 'fee' }),
     materials: /*#__PURE__*/React.createElement(TutorMaterials, null),
-    tests: /*#__PURE__*/React.createElement(TutorCreateTest, null),
-    assignments: /*#__PURE__*/React.createElement(TutorCreateAssignment, null),
+    tests: /*#__PURE__*/React.createElement(ExamFrame, { key: 'TutorCreateTest', page: 'new', kind: 'Test', label: 'Make with AI', Classic: TutorCreateTest, classicProps: null }),
+    assignments: /*#__PURE__*/React.createElement(ExamFrame, { key: 'TutorCreateAssignment', page: 'new', kind: 'Assignment', label: 'Make with AI', Classic: TutorCreateAssignment, classicProps: null }),
     grade: /*#__PURE__*/React.createElement(TutorGrade, null),
     live: /*#__PURE__*/React.createElement(EnhancedLiveClassesPage, {
       subs: [],

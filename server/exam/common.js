@@ -1,3 +1,41 @@
+// The app passes the login and subject list in the address after "#"
+const boot = (() => {
+  const h = new URLSearchParams(location.hash.slice(1));
+  try {
+    if (h.get('t')) sessionStorage.examToken = h.get('t');
+    if (h.get('s')) sessionStorage.examSubjects = h.get('s');
+  } catch (e) {}
+  const read = (k) => { try { return sessionStorage[k] || ''; } catch (e) { return ''; } };
+  let subjects = [];
+  try { subjects = JSON.parse(h.get('s') || read('examSubjects')) || []; } catch (e) {}
+  let token = h.get('t') || read('examToken');
+  try { token = token || localStorage.getItem('pms_t') || ''; } catch (e) {}
+  const out = { token, subjects, kind: h.get('kind') || '', tab: h.get('tab') || '' };
+  if (location.hash) history.replaceState(null, '', location.pathname);
+  return out;
+})();
+async function api(path, method, body) {
+  const get = path.startsWith('/api/') ? path : '/exam/api' + path;
+  const r = await fetch(get, { method: method || 'GET', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + boot.token }, body: body && JSON.stringify(body) });
+  const d = await r.json().catch(() => ({ error: 'Server returned ' + r.status }));
+  if (!r.ok) throw Object.assign(new Error(d.error || 'Failed'), { status: r.status, wait: d.wait });
+  return d;
+}
+// First tap asks, second tap does it
+function sure(button, ask) {
+  if (button.dataset.armed) { delete button.dataset.armed; button.textContent = button.dataset.label; return true; }
+  button.dataset.armed = '1'; button.dataset.label = button.textContent; button.textContent = ask;
+  setTimeout(() => { if (button.dataset.armed) { delete button.dataset.armed; button.textContent = button.dataset.label; } }, 5000);
+  return false;
+}
+function shrink(source, w, h, max, quality) {
+  const s = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
+  c.width = Math.round(w * s); c.height = Math.round(h * s);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(source, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', quality);
+}
+async function photo(file, max, q) { const b = await createImageBitmap(file); return shrink(b, b.width, b.height, max, q); }
 // Draws the professional sheet. Text goes in with textContent, then KaTeX draws the maths.
 function el(tag, cls, text) {
   const e = document.createElement(tag);

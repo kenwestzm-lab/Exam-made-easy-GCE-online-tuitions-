@@ -1,4 +1,4 @@
-const VERSION = 'pm-v4-kx1';
+const VERSION = 'pm-v4-kx2';
 const SHELL = 'shell-' + VERSION;
 const LIBS = 'libs-' + VERSION;
 const PRECACHE = ['/', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png'];
@@ -41,7 +41,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
-  if (url.origin === self.location.origin && (url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io/'))) return;
+  if (url.origin === self.location.origin && (url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io/') || url.pathname.startsWith('/exam/'))) return;
   if (CDN.includes(url.hostname)) { e.respondWith(swr(LIBS, req)); return; }
   if (url.origin !== self.location.origin) return; // backend and other sites: never touched
   if (req.mode === 'navigate') { e.respondWith(networkFirst(req)); return; }
