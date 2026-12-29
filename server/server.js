@@ -61,6 +61,8 @@ app.get('/api/health', (req, res) => {
 
 // ── Routes ────────────────────────────────────────────
 app.use(require('express').static(require('path').join(__dirname, '..', 'public')));
+app.use('/api', require('./services/trial').gate());
+app.get('/api/access/status', require('./middleware/auth').auth, (req, res) => require('./services/trial').status(req.user).then(s => res.json(s), e => res.status(500).json({ error: e.message })));
 app.use('/api', require('./middleware/tutorGate'));
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/firebase-auth', require('./routes/firebase_auth'));
@@ -325,6 +327,7 @@ connectDB().then(() => {
   server.listen(PORT, () => {
     scheduleExpiryChecks(io);
     require('./services/tutorPayWatcher')(io);
+    setTimeout(() => require('./services/knowledge').backfill().catch(e => console.warn('[knowledge]', e.message)), 30000);
     console.log(`✅ Kenexcel Academy Server v5 running on port ${PORT}`);
     console.log(`   Gemini: ${process.env.GEMINI_API_KEY ? '✅' : '❌ Missing'}`);
     console.log(`   Cloudinary: ${process.env.CLOUDINARY_CLOUD_NAME ? '✅' : '❌ Missing'}`);

@@ -14,7 +14,8 @@ button.alt{background:#ddd;color:#000}a{word-break:break-all}label{font-size:13p
 #cutter[hidden]{display:none}#cutter canvas{max-width:100%;max-height:70vh;touch-action:none;background:#fff}</style></head>
 <body>
 <div class="card noprint"><h2>Make a Test or Assignment</h2>
-<select id="mode"><option value="copy">Copy my paper exactly</option><option value="new">Make new questions from my notes</option></select>
+<select id="mode"><option value="copy">Copy my paper exactly</option><option value="new">Make new questions from my notes</option><option value="topic">Make questions from school materials</option></select>
+<input id="topic" placeholder="Topic, e.g. photosynthesis" hidden>
 <select id="count" hidden><option value="3">3 questions per page</option><option value="5" selected>5 questions per page</option><option value="8">8 questions per page</option></select>
 <select id="kind"><option>Test</option><option>Assignment</option></select>
 <select id="subject"><option value="">Choose subject…</option></select>
@@ -77,6 +78,16 @@ const pad = b => [b[0] - 15, b[1] - 15, b[2] + 15, b[3] + 15].map(v => Math.min(
 
 read.onclick = async () => {
   read.disabled = true;
+  if (mode.value === 'topic') {
+    try {
+      say('AI is writing questions from the school materials…');
+      const d = await api('/from-materials', 'POST', { topic: topic.value, count: Number(count.value) });
+      items = d.items; slug = null; published = false; publish.hidden = copy.hidden = true;
+      items.forEach((q, i) => (q.number = String(i + 1))); if (!title.value) title.value = d.title; show();
+      say('Finished. ' + items.length + ' items. Check them.');
+    } catch (e) { say(e.message); }
+    read.disabled = false; return;
+  }
   try {
     if (next >= pages.length) {
       if (!files.files.length) throw new Error('Choose a photo or PDF first');
@@ -108,7 +119,7 @@ read.onclick = async () => {
 };
 const restart = () => { pages = []; next = 0; };
 files.onchange = restart;
-mode.onchange = () => { count.hidden = mode.value !== 'new'; restart(); };
+mode.onchange = () => { count.hidden = mode.value === 'copy'; topic.hidden = mode.value !== 'topic'; files.hidden = mode.value === 'topic'; restart(); };
 
 // Cut a diagram by hand: drag a box over the page
 let cutQ, cutPages, cutAt, cutImg, drag, box;

@@ -110,7 +110,7 @@ function study() {
   const type = el('select');
   for (const [v, t] of [['flashcards', 'Flashcards'], ['quiz', 'Practice quiz'], ['notes', 'Short notes']]) { const o = el('option', '', t); o.value = v; type.append(o); }
   const file = el('input'); file.type = 'file'; file.accept = 'image/*';
-  const text = el('textarea'); text.rows = 6; text.placeholder = 'Or paste your notes here';
+  const text = el('textarea'); text.rows = 6; text.placeholder = 'Or paste your notes, or just type a topic e.g. photosynthesis';
   const msg = el('p');
   const go = button('Make it', async () => {
     go.disabled = true; msg.textContent = 'AI is working…';

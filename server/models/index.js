@@ -17,6 +17,7 @@ const UserSchema = new Schema({
   notifications_enabled: { type: Boolean, default: true },
   resetToken: String,
   resetTokenExpiry: Date,
+  trial_ends: Date,
 }, { timestamps: true });
 
 // SUBSCRIPTION
@@ -45,6 +46,8 @@ const MatSchema = new Schema({
   type: String, file_url: String, size: String,
   premium: { type: Boolean, default: true },
   downloads: { type: Number, default: 0 },
+  text_status: String,
+  text_tries: { type: Number, default: 0 },
   tutor_id: { type: Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true });
 

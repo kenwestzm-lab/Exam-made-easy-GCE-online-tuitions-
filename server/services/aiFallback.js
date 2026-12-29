@@ -43,6 +43,7 @@ async function tryModel(p, model, sys, user, history, maxTokens) {
   return String(text).trim();
 }
 async function callAI(sys, user, history = [], maxTokens = 400) {
+  sys = await require('./knowledge').augment(sys, user);
   if (!process.env.AI_TEST_FALLBACK) {
     try { const out = await orig.callAI(sys, user, history, maxTokens); if (out && !CANNED.test(String(out))) return out; }
     catch (e) { console.warn('main AI chain failed:', e.message); }

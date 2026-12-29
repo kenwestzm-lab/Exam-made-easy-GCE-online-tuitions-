@@ -204,6 +204,7 @@ async function callMistral(systemPrompt, userMessage, history = [], maxTokens = 
 
 // ── MAIN: Try all providers in order ────────────────
 async function callAI(systemPrompt, userMessage, history = [], maxTokens = 300) {
+  systemPrompt = await require('../services/knowledge').augment(systemPrompt, userMessage);
   const providers = [
     { name: 'Groq 70B', fn: callGroq },
     { name: 'Groq 8B', fn: (a, b, c, d) => callGroq(a, b, c, d, 'openai/gpt-oss-20b') },

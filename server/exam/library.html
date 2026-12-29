@@ -1,0 +1,150 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ken Excel Academy — Library</title>
+<style>*{box-sizing:border-box}body{margin:0;padding:10px;background:#eef3f0;font:15px -apple-system,Roboto,"Segoe UI",sans-serif;color:#10231a}
+input,select{width:100%;padding:11px;margin:4px 0;border:1px solid #c5d3cb;border-radius:10px;font-size:16px;background:#fff}
+button,.btn{display:inline-block;padding:10px 14px;border:0;border-radius:10px;background:#064d2c;color:#fff;font-weight:600;font-size:14px;text-decoration:none;margin:3px 3px 3px 0}
+.alt{background:#dde7e1;color:#10231a}.tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 0}.tabs button{flex:0 0 auto}
+.card{background:#fff;border-radius:14px;padding:12px;margin:8px 0;box-shadow:0 1px 6px #064d2c14}
+.row{display:flex;gap:10px}.icon{font-size:30px}.grow{flex:1;min-width:0;overflow-wrap:anywhere}small{color:#5b6f64}
+#viewer{position:fixed;inset:0;background:#0d1a12;z-index:5;display:flex;flex-direction:column;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#viewer[hidden]{display:none}#bar{display:flex;gap:4px;align-items:center;flex-wrap:wrap;padding:6px;background:#064d2c;color:#fff}
+#bar input{width:74px;margin:0;padding:8px}#bar .find{width:130px}#bar button{padding:8px 10px;margin:0;background:#ffffff26}
+#stage{flex:1;overflow:auto;position:relative;text-align:center;-webkit-overflow-scrolling:touch}
+#stage canvas,#stage img{max-width:100%;height:auto;background:#fff}#stage video,#stage audio{width:100%;margin-top:20px}
+#stage pre{white-space:pre-wrap;text-align:left;background:#fff;margin:8px;padding:14px;border-radius:8px;font:15px/1.6 inherit}
+#found{max-height:35%;overflow:auto;background:#fff}#found div{padding:9px;border-bottom:1px solid #ddd}#found:empty{display:none}
+#mark{position:absolute;inset:0;pointer-events:none;overflow:hidden;opacity:.16;color:#c00;font-weight:700;font-size:14px;line-height:5;transform:rotate(-24deg) scale(1.6);word-spacing:30px;text-align:center}
+.away #stage{filter:blur(28px)}@media print{body{display:none!important}}</style></head>
+<body><div id="home"><input id="q" type="search" placeholder="Search titles and inside files…"><select id="subject"><option value="">All subjects</option></select>
+<div class="tabs" id="tabs"></div><div id="list">Loading…</div></div>
+<div id="viewer" hidden><div id="bar"></div><div id="found"></div><div id="stage"></div><div id="mark"></div></div>
+<script src="/exam/common.js"></script>
+<script>
+const KINDS = [['', 'All', '📚'], ['video', 'Videos', '🎬'], ['pdf', 'PDF', '📕'], ['word', 'Documents', '📄'], ['pptx', 'Slides', '📊'], ['image', 'Images', '🖼️'], ['audio', 'Audio', '🎧']];
+const kindOf = m => KINDS.some(k => k[0] && k[0] === m.type) ? m.type : 'pdf';
+const icon = m => KINDS.find(k => k[0] === kindOf(m))[2];
+const link = (m, what) => '/api/materials/' + m._id + '/' + what + '?token=' + encodeURIComponent(boot.token);
+let mats = [], kind = '', hits = [], me = '', searchNo = 0;
+const sname = id => (boot.subjects.find(s => s.id === Number(id)) || {}).n || 'Other';
+const button = (text, fn, cls) => { const b = el('button', cls, text); b.onclick = fn; return b; };
+
+function render() {
+  tabs.textContent = '';
+  for (const [k, label, ic] of KINDS) {
+    const n = mats.filter(m => !k || kindOf(m) === k).length;
+    if (!k || n) tabs.append(button(ic + ' ' + label + ' (' + n + ')', () => { kind = k; render(); }, kind === k ? '' : 'alt'));
+  }
+  const words = q.value.trim().toLowerCase();
+  const show = mats.filter(m => (!kind || kindOf(m) === kind) && (!subject.value || String(m.subject_id) === subject.value)
+    && (!words || (m.title + ' ' + (m.description || '') + ' ' + sname(m.subject_id)).toLowerCase().includes(words) || hits.some(h => h.material_id === m._id)));
+  list.textContent = show.length ? '' : 'Nothing found.';
+  for (const m of show) {
+    const c = el('div', 'card'), row = el('div', 'row'), info = el('div', 'grow');
+    info.append(el('b', '', m.title), el('br'), el('small', '', [sname(m.subject_id), m.size].filter(Boolean).join(' · ')));
+    info.append(el('div', '', m.description || ''));
+    if (m.locked) info.append(el('div', '', '🔒 Subscribe to this tutor for this subject to open it'));
+    else {
+      info.append(button(kindOf(m) === 'video' || kindOf(m) === 'audio' ? '▶ Play' : 'Open', () => open_(m)));
+      if (m.can_download) { const a = el('a', 'btn alt', '⬇ Download'); a.href = link(m, 'download'); a.setAttribute('download', ''); info.append(a); }
+      else info.append(el('small', '', ' View only. Pay your membership to download.'));
+      for (const h of hits.filter(h => h.material_id === m._id).slice(0, 3)) {
+        const d = button((h.at != null ? time(h.at) : 'Page ' + h.page) + ': …' + h.snippet + '…', () => open_(m, h), 'alt');
+        d.style.cssText = 'display:block;text-align:left;width:100%;font-weight:400'; info.append(d);
+      }
+    }
+    row.append(el('div', 'icon', icon(m)), info); c.append(row); list.append(c);
+  }
+}
+const time = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+let wait;
+q.oninput = () => {
+  hits = []; render(); clearTimeout(wait);
+  const n = ++searchNo;
+  if (q.value.trim().length > 2) wait = setTimeout(async () => {
+    try { const d = await api('/api/materials/search?q=' + encodeURIComponent(q.value.trim())); if (n === searchNo) { hits = d; render(); } } catch (e) {}
+  }, 500);
+};
+subject.onchange = render;
+
+const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Could not load the PDF reader. Check your internet.')); document.head.append(s); });
+const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/'; // the "legacy" build also runs on older phones
+let openId = 0, doc = null;
+function close_() { openId++; viewer.hidden = true; stage.textContent = ''; bar.textContent = ''; found.textContent = ''; if (doc) doc.destroy(); doc = null; }
+async function open_(m, hit) {
+  close_(); const mine = openId; viewer.hidden = false;
+  mark.textContent = Array(120).fill(me).join('   ');
+  bar.append(button('✕', close_), el('span', '', m.title));
+  const k = kindOf(m);
+  try {
+    if (k === 'video' || k === 'audio') {
+      const v = el(k); v.controls = true; v.src = link(m, 'view'); v.setAttribute('playsinline', ''); v.setAttribute('controlslist', 'nodownload'); v.disablePictureInPicture = true;
+      if (hit) v.onloadedmetadata = () => (v.currentTime = hit.at || 0);
+      stage.append(v); return;
+    }
+    if (k === 'image') { const i = el('img'); i.src = link(m, 'view'); i.draggable = false; stage.append(i); return; }
+    if (k === 'word' || k === 'pptx') {
+      const pages = await api('/api/materials/' + m._id + '/pages'); if (mine !== openId) return;
+      if (!pages.length) { stage.append(el('pre', '', 'This file is still being prepared. Try again in a few minutes.')); return; }
+      const jump = el('input'); jump.type = 'number'; jump.placeholder = k === 'pptx' ? 'Slide' : 'Part';
+      jump.onchange = () => document.getElementById('p' + jump.value)?.scrollIntoView();
+      bar.append(jump);
+      let last = 0;
+      for (const p of pages) { const box = el('pre', '', (k === 'pptx' ? 'Slide ' : 'Part ') + p.page + '\n\n' + p.text); if (p.page !== last) box.id = 'p' + p.page; last = p.page; stage.append(box); }
+      if (hit) document.getElementById('p' + hit.page)?.scrollIntoView();
+      return;
+    }
+    stage.append(el('pre', '', 'Opening…'));
+    if (!window.pdfjsLib) await script(PDFJS + 'pdf.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
+    const loaded = await pdfjsLib.getDocument({ url: link(m, 'view'), isEvalSupported: false, disableRange: true }).promise;
+    if (mine !== openId) return loaded.destroy();
+    doc = loaded;
+    let page = 1, zoom = 1, turn = 0;
+    const box = el('input'); box.type = 'number'; box.min = 1; box.max = doc.numPages;
+    const draw = async n => {
+      page = Math.min(Math.max(Math.round(n) || 1, 1), doc.numPages); box.value = page;
+      const t = ++turn, p = await doc.getPage(page), base = p.getViewport({ scale: 1 });
+      const width = Math.max(280, stage.clientWidth) * zoom, sharp = Math.min(window.devicePixelRatio || 1, 2);
+      const vp = p.getViewport({ scale: width / base.width * sharp }), c = el('canvas');
+      c.width = vp.width; c.height = vp.height; c.style.width = width + 'px'; c.style.maxWidth = zoom > 1 ? 'none' : '100%';
+      await p.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      if (t === turn && mine === openId) { stage.textContent = ''; stage.append(c); stage.scrollTop = 0; }
+    };
+    box.onchange = () => draw(Number(box.value));
+    const find = el('input', 'find'); find.type = 'search'; find.placeholder = 'Find in file';
+    find.onchange = async () => {
+      found.textContent = ''; const words = find.value.trim().toLowerCase(); if (!words) return;
+      found.append(el('div', '', 'Searching…'));
+      const results = [];
+      for (let n = 1; n <= doc.numPages && results.length < 40 && mine === openId; n++) {
+        const text = (await (await doc.getPage(n)).getTextContent()).items.map(i => i.str).join(' ');
+        const at = text.toLowerCase().indexOf(words);
+        if (at >= 0) results.push([n, text.slice(Math.max(0, at - 40), at + 80)]);
+      }
+      found.textContent = '';
+      if (!results.length) found.append(el('div', '', 'Not found. Scanned pages cannot be searched here.'));
+      for (const [n, s] of results) { const d = el('div', '', 'Page ' + n + ': …' + s + '…'); d.onclick = () => { found.textContent = ''; draw(n); }; found.append(d); }
+    };
+    bar.append(button('◀', () => draw(page - 1)), box, el('span', '', '/ ' + doc.numPages), button('▶', () => draw(page + 1)),
+      button('−', () => { zoom = Math.max(1, zoom - 0.5); draw(page); }), button('+', () => { zoom = Math.min(3, zoom + 0.5); draw(page); }), find);
+    await draw(hit ? hit.page : 1);
+  } catch (e) { if (mine === openId) { stage.textContent = ''; stage.append(el('pre', '', e.message || 'Could not open this file.')); } }
+}
+
+// Screenshots cannot be blocked by a website. These only discourage copying.
+const away = on => viewer.classList.toggle('away', on);
+addEventListener('blur', () => away(true)); addEventListener('focus', () => away(false));
+document.addEventListener('visibilitychange', () => away(document.hidden));
+viewer.addEventListener('pointerdown', () => away(false));
+viewer.addEventListener('contextmenu', e => e.preventDefault());
+
+(async () => {
+  try {
+    const u = await api('/api/auth/me');
+    me = [u.name, u.phone || u.email].filter(Boolean).join(' · ').replace(/ /g, '\u00a0');
+    mats = await api('/api/materials');
+    for (const id of [...new Set(mats.map(m => m.subject_id))]) { const o = el('option', '', sname(id)); o.value = id; subject.append(o); }
+    render();
+  } catch (e) { list.textContent = e.message; }
+})();
+</script></body></html>

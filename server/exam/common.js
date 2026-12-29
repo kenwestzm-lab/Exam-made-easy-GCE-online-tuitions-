@@ -35,7 +35,12 @@ function shrink(source, w, h, max, quality) {
   g.drawImage(source, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', quality);
 }
-async function photo(file, max, q) { const b = await createImageBitmap(file); return shrink(b, b.width, b.height, max, q); }
+async function photo(file, max, q) {
+  // Older iPhones have no createImageBitmap
+  const b = window.createImageBitmap ? await createImageBitmap(file)
+    : await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(file); });
+  return shrink(b, b.width, b.height, max, q);
+}
 // Draws the professional sheet. Text goes in with textContent, then KaTeX draws the maths.
 function el(tag, cls, text) {
   const e = document.createElement(tag);
