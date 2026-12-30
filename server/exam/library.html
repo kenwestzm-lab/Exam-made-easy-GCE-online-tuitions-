@@ -42,7 +42,7 @@ function render() {
     const c = el('div', 'card'), row = el('div', 'row'), info = el('div', 'grow');
     info.append(el('b', '', m.title), el('br'), el('small', '', [sname(m.subject_id), m.size].filter(Boolean).join(' · ')));
     info.append(el('div', '', m.description || ''));
-    if (m.locked) info.append(el('div', '', '🔒 Subscribe to this tutor for this subject to open it'));
+    if (m.locked) info.append(el('div', '', window.kxTutor ? '🔒 Pay your membership fee to open it' : '🔒 Subscribe to this tutor for this subject to open it'));
     else {
       info.append(button(kindOf(m) === 'video' || kindOf(m) === 'audio' ? '▶ Play' : 'Open', () => open_(m)));
       if (m.can_download) { const a = el('a', 'btn alt', '⬇ Download'); a.href = link(m, 'download'); a.setAttribute('download', ''); info.append(a); }
@@ -141,6 +141,7 @@ viewer.addEventListener('contextmenu', e => e.preventDefault());
 (async () => {
   try {
     const u = await api('/api/auth/me');
+    window.kxTutor = u.role === 'tutor';
     me = [u.name, u.phone || u.email].filter(Boolean).join(' · ').replace(/ /g, '\u00a0');
     mats = await api('/api/materials');
     for (const id of [...new Set(mats.map(m => m.subject_id))]) { const o = el('option', '', sname(id)); o.value = id; subject.append(o); }

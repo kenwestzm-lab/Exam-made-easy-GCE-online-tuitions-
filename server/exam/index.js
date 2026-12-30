@@ -130,6 +130,8 @@ module.exports = function mountExam(app, opts = {}) {
     next();
   });
   const page = f => (req, res) => res.sendFile(path.join(__dirname, f));
+  r.get('/apply', page('apply.html'));
+  r.get('/applications', page('applications.html'));
   r.get('/new', page('builder.html'));
   r.get('/student', page('student.html'));
   r.get('/library', page('library.html'));

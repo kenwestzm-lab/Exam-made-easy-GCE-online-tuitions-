@@ -1,4 +1,4 @@
-const VERSION = 'pm-v4-kx3';
+const VERSION = 'pm-v5-dec30';
 const SHELL = 'shell-' + VERSION;
 const LIBS = 'libs-' + VERSION;
 const PRECACHE = ['/', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png'];
@@ -23,7 +23,7 @@ async function networkFirst(req) {
   const net = fetch(req).then(res => { if (res && res.ok) cache.put('/', res.clone()); return res; });
   const cached = await cache.match('/');
   if (!cached) return net;
-  return Promise.race([net, new Promise(r => setTimeout(() => r(cached), 6000))]).catch(() => cached);
+  return Promise.race([net, new Promise(r => setTimeout(() => r(cached), 20000))]).catch(() => cached);
 }
 
 async function swr(name, req) {

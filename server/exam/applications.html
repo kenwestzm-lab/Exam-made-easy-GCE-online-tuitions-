@@ -1,0 +1,57 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ken Excel Academy — Tutor forms</title>
+<style>*{box-sizing:border-box}body{margin:0;padding:10px;background:#eef3f0;font:15px -apple-system,Roboto,"Segoe UI",sans-serif;color:#10231a}
+button,.btn{display:inline-block;padding:10px 14px;border:0;border-radius:10px;background:#064d2c;color:#fff;font-weight:600;font-size:14px;text-decoration:none;margin:3px 3px 3px 0}
+.alt{background:#dde7e1;color:#10231a}.no{background:#b91c1c}.card{background:#fff;border-radius:14px;padding:12px;margin:8px 0;box-shadow:0 1px 6px #064d2c14;overflow-wrap:anywhere}
+small{color:#5b6f64}textarea{width:100%;padding:10px;border:1px solid #c5d3cb;border-radius:10px;font:16px inherit;margin-top:6px}
+.tag{float:right;border-radius:20px;padding:3px 10px;font-size:12px;background:#fde68a}.tag.approved{background:#bbf7d0}.tag.rejected{background:#fecaca}
+img{width:72px;height:72px;object-fit:cover;border-radius:12px;display:block;margin:8px 0}</style></head>
+<body><div id="tabs"></div><div id="list">Loading…</div>
+<script src="/exam/common.js"></script>
+<script>
+const list = document.getElementById('list'), tabs = document.getElementById('tabs');
+const GRADE = g => g === 'gce' ? 'GCE' : 'Grade ' + g.replace('grade', '');
+let data, tab = 'pending';
+const sname = id => (boot.subjects.find(s => s.id === Number(id)) || {}).n || 'Subject ' + id;
+const button = (text, fn, cls) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
+const file = (a, which) => '/api/tutor-apply/' + a._id + '/file/' + which + '?token=' + encodeURIComponent(boot.token);
+function render() {
+  tabs.textContent = '';
+  for (const [k, label] of [['pending', 'To review'], ['approved', 'Approved'], ['rejected', 'Sent back']])
+    tabs.append(button(label + ' (' + data.applications.filter(a => a.status === k).length + ')', () => { tab = k; render(); }, k === tab ? '' : 'alt'));
+  list.textContent = '';
+  for (const a of data.applications.filter(a => a.status === tab)) {
+    const c = el('div', 'card');
+    c.append(el('span', 'tag ' + a.status, a.status), el('b', '', a.user.name), el('br'), el('small', '', [a.user.email, a.user.phone].filter(Boolean).join(' · ')));
+    if (a.has.photo) { const i = el('img'); i.src = file(a, 'photo'); i.alt = 'Photo'; c.append(i); }
+    for (const [k, v] of [['Qualification', a.qualification + ', ' + a.institution + ' (' + a.year + ')'], ['Experience', a.experience + ' years'],
+      ['Subjects', (a.subjects || []).map(sname).join(', ')], ['Grades', (a.grades || []).map(GRADE).join(', ')], ['Location', a.town + ', ' + a.province],
+      ['About', a.about], ['Referee', a.referee_name + ', ' + a.referee_phone], ['Sent', new Date(a.submitted_at).toLocaleString()], ['Your note', a.note]]) {
+      if (!v) continue;
+      const d = el('div'); d.append(el('small', '', k + ': '), el('span', '', v)); c.append(d);
+    }
+    if (a.has.certificate) { const l = el('a', 'btn alt', '📎 Open certificate'); l.href = file(a, 'certificate'); l.target = '_blank'; c.append(l); }
+    const note = el('textarea'); note.placeholder = 'Reason (needed when sending back)';
+    const msg = el('div');
+    const decide = async (decision, b, ask) => {
+      if (!sure(b, ask)) return;
+      try { await api('/api/tutor-apply/' + a._id, 'PUT', { decision, note: note.value }); await load(); }
+      catch (e) { msg.textContent = e.message; }
+    };
+    if (a.status !== 'approved') {
+      const yes = button('✅ Approve tutor', () => decide('approve', yes, 'Tap again to approve'));
+      const no = button('↩ Send back', () => decide('reject', no, 'Tap again to send back'), 'no');
+      c.append(note, yes, no, msg);
+    }
+    list.append(c);
+  }
+  if (tab === 'pending') for (const u of data.noForm) {
+    const c = el('div', 'card');
+    c.append(el('b', '', u.name), el('br'), el('small', '', [u.email, u.phone].filter(Boolean).join(' · ')), el('div', '', 'Has not filled the application form yet. Ask them to sign in and fill it.'));
+    list.append(c);
+  }
+  if (!list.childNodes.length) list.textContent = 'Nothing here.';
+}
+async function load() { try { data = await api('/api/tutor-apply'); render(); } catch (e) { list.textContent = e.message; } }
+load();
+</script></body></html>

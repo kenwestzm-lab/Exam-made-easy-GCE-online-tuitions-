@@ -107,8 +107,12 @@ async function allowed(user, subjectId) {
   const { Material } = require('../models');
   const q = subjectId ? { subject_id: Number(subjectId) } : {};
   const all = await Material.find(q).select('_id title subject_id tutor_id type');
-  if (user.role !== 'student') return all;
+  if (user.role === 'admin') return all;
   const access = require('./access');
+  if (user.role === 'tutor') {
+    const paid = user.approved && await access.tutorFeeExpiry(user._id);
+    return paid ? all : all.filter(m => String(m.tutor_id) === String(user._id));
+  }
   const ok = new Set(await access.activeKeys(user._id));
   return all.filter(m => m.tutor_id && ok.has(access.accessKey(m.tutor_id, m.subject_id)));
 }

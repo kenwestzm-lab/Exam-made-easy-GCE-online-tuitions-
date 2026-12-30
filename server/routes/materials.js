@@ -12,18 +12,12 @@ const { Readable } = require('stream');
 // The storage address is never sent to phones, so files cannot be fetched around the rules
 const clean = (m, extra) => { const o = m.toObject ? m.toObject() : { ...m }; delete o.file_url; return { ...o, ...extra }; };
 
-// View: students need a paid subscription for that tutor and subject. Approved tutors may view everything.
+// Opening is for paid accounts only: students pay per tutor and subject, tutors pay the membership fee.
 async function canView(user, m) {
   if (user.role === 'admin') return true;
-  if (user.role === 'tutor') return !!user.approved || String(m.tutor_id) === String(user._id);
+  if (user.role === 'tutor') return String(m.tutor_id) === String(user._id) || (!!user.approved && !!(await tutorFeeExpiry(user._id)));
   return !!m.tutor_id && (await studentHasAccess(user._id, m.tutor_id, m.subject_id));
 }
-// Download: tutors also need their membership fee paid
-async function canDownload(user, m) {
-  if (user.role === 'tutor') return !!(await tutorFeeExpiry(user._id)) && canView(user, m);
-  return canView(user, m);
-}
-
 router.get('/', auth, async (req, res) => {
   try {
     const mats = await Material.find().sort('-createdAt');
@@ -31,7 +25,10 @@ router.get('/', auth, async (req, res) => {
     if (u.role === 'admin') return res.json(mats.map(m => clean(m, { locked: false, can_download: true })));
     if (u.role === 'tutor') {
       const paid = !!(await tutorFeeExpiry(u._id));
-      return res.json(mats.map(m => clean(m, { locked: !u.approved && String(m.tutor_id) !== String(u._id), can_download: paid })));
+      return res.json(mats.map(m => {
+        const open = String(m.tutor_id) === String(u._id) || (!!u.approved && paid);
+        return clean(m, { locked: !open, can_download: open });
+      }));
     }
     const ok = new Set(await activeKeys(u._id));
     res.json(mats.map(m => {
@@ -102,7 +99,7 @@ async function proxyMaterial(m, req, res, disposition) {
 }
 
 const denied = (res, user) => res.status(user.role === 'tutor' ? 402 : 403)
-  .json({ error: user.role === 'tutor' ? 'Pay your monthly membership fee to download' : 'Locked. Subscribe to this tutor for this subject to unlock.', code: 'LOCKED' });
+  .json({ error: user.role === 'tutor' ? 'Pay your monthly membership fee to open this file' : 'Locked. Subscribe to this tutor for this subject to unlock.', code: 'LOCKED' });
 
 router.get('/:id/view', auth, async (req, res) => {
   try {
@@ -117,7 +114,7 @@ router.get('/:id/download', auth, async (req, res) => {
   try {
     const m = await Material.findById(req.params.id);
     if (!m?.file_url) return res.status(404).json({ error: 'File not found' });
-    if (!(await canDownload(req.user, m))) return denied(res, req.user);
+    if (!(await canView(req.user, m))) return denied(res, req.user);
     await Material.updateOne({ _id: m._id }, { $inc: { downloads: 1 } });
     await proxyMaterial(m, req, res, 'attachment');
   } catch(e) { res.status(500).json({ error: e.message }); }
@@ -127,7 +124,7 @@ router.post('/:id/download', auth, async (req, res) => {
   try {
     const m0 = await Material.findById(req.params.id);
     if (!m0) return res.status(404).json({ error: 'Not found' });
-    if (!(await canDownload(req.user, m0))) return denied(res, req.user);
+    if (!(await canView(req.user, m0))) return denied(res, req.user);
     const m = await Material.findByIdAndUpdate(req.params.id, { $inc: { downloads: 1 } }, { new: true });
     res.json({ downloads: m.downloads });
   } catch(e) { res.status(500).json({ error: e.message }); }

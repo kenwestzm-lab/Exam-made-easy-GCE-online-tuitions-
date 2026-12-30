@@ -20,6 +20,17 @@ const UserSchema = new Schema({
   trial_ends: Date,
 }, { timestamps: true });
 
+// TUTOR APPLICATION: filled by the tutor, reviewed by the admin before approval
+const TutorAppSchema = new Schema({
+  user_id: { type: Schema.Types.ObjectId, ref: 'User', unique: true },
+  status: { type: String, default: 'pending' }, // pending | approved | rejected
+  qualification: String, institution: String, year: Number, experience: Number,
+  subjects: [Number], grades: [String], town: String, province: String, about: String,
+  referee_name: String, referee_phone: String,
+  photo_url: String, certificate_url: String, certificate_type: String,
+  note: String, submitted_at: Date, reviewed_at: Date,
+}, { timestamps: true });
+
 // SUBSCRIPTION
 const SubSchema = new Schema({
   student_id: { type: Schema.Types.ObjectId, ref: 'User' },
@@ -184,6 +195,7 @@ LiveSchema.pre(['findOneAndUpdate', 'updateOne', 'updateMany'], function () {
 });
 
 module.exports = {
+  TutorApplication: mongoose.model('TutorApplication', TutorAppSchema),
   User: mongoose.model('User', UserSchema),
   Subscription: mongoose.model('Subscription', SubSchema),
   Payment: mongoose.model('Payment', PaySchema),

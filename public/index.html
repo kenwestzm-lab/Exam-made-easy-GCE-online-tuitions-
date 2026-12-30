@@ -182,6 +182,8 @@ const subjectsForGrade = (gradeId) => {
   const filtered = SUBJECTS.filter(s => s.grades.includes(gid));
   return filtered.length > 0 ? filtered : SUBJECTS;
 };
+const APP_VERSION = 'Version 30 Dec 2026';
+const applyLink = t => BACKEND + '/exam/apply#' + new URLSearchParams(t ? { t, from: location.origin } : { from: location.origin });
 const PROVINCES = ["Central", "Copperbelt", "Eastern", "Luapula", "Lusaka", "Muchinga", "Northern", "North-Western", "Southern", "Western"];
 const sn = id => SUBJECTS.find(s => s.id === Number(id))?.n || 'Unknown';
 const si = id => SUBJECTS.find(s => s.id === Number(id))?.i || '📚';
@@ -584,8 +586,8 @@ function AuthScreen() {
   const nRef = useRef();
   const phRef = useRef();
   const gRef = useRef();
-  const [role, setRole] = useState('student');
-  const [tSubj, setTSubj] = useState([]);
+  const role = 'student';
+  const p2Ref = useRef();
   const [prov, setProv] = useState('Copperbelt');
   const [showForgot, setShowForgot] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
@@ -656,7 +658,8 @@ function AuthScreen() {
       setErr('Password needs 6+ characters');
       return;
     }
-    if (role === 'tutor' && !tSubj.length) { setErr('Choose at least one subject you teach'); return; }
+    if (pw !== p2Ref.current?.value) { setErr('The two passwords are not the same'); return; }
+    if (!gr) { setErr('Choose your grade'); return; }
     setBusy(true);
     setErr('');
     try {
@@ -668,12 +671,7 @@ function AuthScreen() {
         phone: ph,
         grade: gr,
         province: prov,
-        subjects: role === 'tutor' ? tSubj : []
-      });
-      if (role === 'tutor') add({
-        title: 'Account created! Wait for admin approval.',
-        icon: '⏳',
-        type: 'w'
+        subjects: []
       });
     } catch (e) {
       setErr(e.message);
@@ -950,10 +948,14 @@ function AuthScreen() {
     style: {
       color: C.g
     }
-  }, "0772799672"), /*#__PURE__*/React.createElement("br", null), "\uD83C\uDFEB Kenexcel Academy \xB7 Mufulira, Zambia")) : /*#__PURE__*/React.createElement("form", {
+  }, "0772799672"), /*#__PURE__*/React.createElement("br", null), "\uD83C\uDFEB Kenexcel Academy \xB7 Mufulira, Zambia", React.createElement("br", null), React.createElement("small", null, APP_VERSION))) : /*#__PURE__*/React.createElement("form", {
     onSubmit: doReg,
     autoComplete: "on"
-  }, /*#__PURE__*/React.createElement("label", {
+  }, React.createElement('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 14 } },
+    React.createElement('div', { style: { border: '2px solid ' + C.g, background: C.gp, borderRadius: 14, padding: 12, textAlign: 'center' } },
+      React.createElement('div', { style: { fontSize: 26 } }, '🎓'), React.createElement('b', { style: { color: C.gd } }, 'Student'), React.createElement('div', { style: { fontSize: 11, color: C.gr } }, 'Fill the form below')),
+    React.createElement('button', { type: 'button', id: 'kx-tutor', onClick: () => { location.href = applyLink(); }, style: { border: '2px solid #d7e2dc', background: '#fff', borderRadius: 14, padding: 12, textAlign: 'center', cursor: 'pointer', fontFamily: 'inherit' } },
+      React.createElement('div', { style: { fontSize: 26 } }, '👩🏿‍🏫'), React.createElement('b', { style: { color: C.gd } }, 'Tutor →'), React.createElement('div', { style: { fontSize: 11, color: C.gr } }, 'Apply to teach'))), /*#__PURE__*/React.createElement("label", {
     style: LB
   }, "\uD83D\uDC64 Full Name *"), /*#__PURE__*/React.createElement("input", {
     ref: nRef,
@@ -988,7 +990,7 @@ function AuthScreen() {
       marginBottom: 11
     },
     autoComplete: "new-password"
-  }), /*#__PURE__*/React.createElement("label", {
+  }), React.createElement("label", { style: LB }, "Repeat password *"), React.createElement("input", { ref: p2Ref, type: "password", placeholder: "Type the password again", style: { ...IN, marginBottom: 11 }, autoComplete: "new-password" }), /*#__PURE__*/React.createElement("label", {
     style: LB
   }, "\uD83D\uDCF1 Phone / WhatsApp"), /*#__PURE__*/React.createElement("input", {
     ref: phRef,
@@ -1009,19 +1011,6 @@ function AuthScreen() {
     }
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
     style: LB
-  }, "Register as *"), /*#__PURE__*/React.createElement("select", {
-    style: {
-      ...IN,
-      appearance: 'none'
-    },
-    value: role,
-    onChange: e => setRole(e.target.value)
-  }, /*#__PURE__*/React.createElement("option", {
-    value: "student"
-  }, "\uD83D\uDC64 Student"), /*#__PURE__*/React.createElement("option", {
-    value: "tutor"
-  }, "\uD83D\uDCDA Tutor"))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
-    style: LB
   }, "Province *"), /*#__PURE__*/React.createElement("select", {
     style: {
       ...IN,
@@ -1031,7 +1020,7 @@ function AuthScreen() {
     onChange: e => setProv(e.target.value)
   }, PROVINCES.map(p => /*#__PURE__*/React.createElement("option", {
     key: p
-  }, p))))), role === 'tutor' && React.createElement('div', { style: { marginBottom: 11 } }, React.createElement('label', { style: LB }, '📚 Subjects you teach *'), React.createElement('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6 } }, SUBJECTS.map(s => React.createElement('button', { key: s.id, type: 'button', onClick: () => setTSubj(p => p.includes(s.id) ? p.filter(x => x !== s.id) : [...p, s.id]), style: { padding: '5px 10px', borderRadius: 20, border: '1px solid #064d2c', cursor: 'pointer', fontSize: 12, fontFamily: 'inherit', background: tSubj.includes(s.id) ? '#064d2c' : '#fff', color: tSubj.includes(s.id) ? '#fff' : '#064d2c' } }, s.i + ' ' + s.n)))), role === 'student' && /*#__PURE__*/React.createElement("div", {
+  }, p))))), role === 'student' && /*#__PURE__*/React.createElement("div", {
     style: {
       marginBottom: 11
     }
@@ -1048,18 +1037,7 @@ function AuthScreen() {
   }, "Select grade..."), GRADES.map(g => /*#__PURE__*/React.createElement("option", {
     key: g.id,
     value: g.id
-  }, g.n)))), role === 'tutor' && /*#__PURE__*/React.createElement("div", {
-    style: {
-      background: '#fffbeb',
-      border: '1.5px solid #fde68a',
-      borderRadius: 11,
-      padding: '11px',
-      marginBottom: 11,
-      fontSize: 13,
-      color: '#92400e',
-      fontWeight: 600
-    }
-  }, "\u23F3 Needs admin approval. WhatsApp ", /*#__PURE__*/React.createElement("strong", null, "0772799672"), "!"), /*#__PURE__*/React.createElement("button", {
+  }, g.n)))), /*#__PURE__*/React.createElement("button", {
     type: "submit",
     disabled: busy,
     style: {
@@ -1353,7 +1331,7 @@ function Layout({
     style: {
       fontSize: 18
     }
-  }, "\uD83D\uDEAA"), "Sign Out")));
+  }, "\uD83D\uDEAA"), "Sign Out"), React.createElement("div", { style: { textAlign: "center", fontSize: 11, opacity: .6, padding: 8 } }, APP_VERSION)));
   const ai = nav.find(n => n.id === active);
   const isHome = active === nav[0]?.id;
   return /*#__PURE__*/React.createElement("div", {
@@ -10879,6 +10857,15 @@ function AdminApp() {
     icon: '👥',
     label: 'Users'
   }, {
+    id: 'applications',
+    icon: '📝',
+    label: 'Tutor Forms',
+    badge: users.filter(u => u.role === 'tutor' && !u.approved).length || null
+  }, {
+    id: 'materials',
+    icon: '📚',
+    label: 'Materials'
+  }, {
     id: 'announce',
     icon: '📢',
     label: 'Announce'
@@ -11404,8 +11391,8 @@ function AdminApp() {
         ...BT('p', true),
         fontSize: 12
       },
-      onClick: () => approve(u._id)
-    }, "\u2705 Approve"), u.role !== 'admin' && /*#__PURE__*/React.createElement("button", {
+      onClick: () => setAn('applications')
+    }, "📝 Review"), u.role !== 'admin' && /*#__PURE__*/React.createElement("button", {
       type: "button",
       style: {
         ...BT('d', true),
@@ -11615,6 +11602,8 @@ function AdminApp() {
     ai_payments: /*#__PURE__*/React.createElement(AIPayments, null),
     tfees: React.createElement(AdminTutorFees, null),
     users: /*#__PURE__*/React.createElement(Users, null),
+    applications: React.createElement(ExamFrame, { key: 'applications', page: 'applications' }),
+    materials: React.createElement(ExamFrame, { key: 'library', page: 'library' }),
     announce: /*#__PURE__*/React.createElement(Announce, null),
     profile: /*#__PURE__*/React.createElement(ProfilePage, null)
   };
@@ -11625,6 +11614,30 @@ function AdminApp() {
   }, pages[an] || pages.home);
 }
 class ErrorBoundary extends React.Component { constructor(p){super(p);this.state={err:null};} componentDidCatch(e){this.setState({err:e.message+" "+e.stack});} render(){if(this.state.err)return React.createElement("div",{style:{color:"red",padding:20,fontSize:13,wordBreak:"break-all",background:"#fff"}},this.state.err);return this.props.children;}}
+// What a tutor sees until the admin approves them
+function TutorPending() {
+  const { signOut } = useAuth();
+  const [d, setD] = useState(null);
+  useEffect(() => {
+    const load = () => apiFetch('GET', '/tutor-apply/mine', null, tok()).then(x => x.approved ? location.reload() : setD(x)).catch(() => {});
+    load();
+    const t = setInterval(load, 30000);
+    return () => clearInterval(t);
+  }, []);
+  const h = React.createElement, a = d && d.application;
+  const form = !a || a.status === 'rejected';
+  const [icon, title, body] = !d ? ['⏳', 'Checking…', ''] : !a ? ['📝', 'Finish your application', 'Fill in your tutor form so the admin can review you.']
+    : a.status === 'rejected' ? ['↩️', 'Please correct your application', 'The admin wrote: ' + a.note]
+    : ['⏳', 'Application under review', 'Sent ' + fdate(a.submitted_at) + '. Your account opens here as soon as the admin approves it.'];
+  return h('div', { style: { minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: `linear-gradient(160deg,${C.gd},${C.g})`, padding: 15 } },
+    h('div', { style: { background: '#fff', borderRadius: 22, padding: '34px 24px', textAlign: 'center', maxWidth: 370, width: '100%' } },
+      h('div', { style: { fontSize: 52 } }, icon),
+      h('h2', { style: { color: C.gd, fontSize: 20, margin: '8px 0' } }, title),
+      h('p', { style: { color: C.gr, fontSize: 14, lineHeight: 1.6 } }, body),
+      d && form && h('button', { type: 'button', style: { ...BT(), width: '100%', padding: 13 }, onClick: () => { location.href = applyLink(tok()); } }, a ? 'Correct and send again' : 'Fill application form'),
+      h('p', { style: { color: C.gr, fontSize: 13 } }, 'Questions? WhatsApp 0772799672'),
+      h('button', { type: 'button', style: BT('gh', true), onClick: signOut }, 'Sign out')));
+}
 function AppInner() {
   const {
     profile,
@@ -11683,70 +11696,7 @@ function AppInner() {
   if (!profile) return /*#__PURE__*/React.createElement(AuthScreen, null);
   if (profile.role === 'admin') return /*#__PURE__*/React.createElement(AdminApp, null);
   if (profile.role === 'tutor') {
-    if (!profile.approved) return /*#__PURE__*/React.createElement("div", {
-      style: {
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: `linear-gradient(160deg,${C.gd},${C.g})`,
-        padding: 15
-      }
-    }, /*#__PURE__*/React.createElement("div", {
-      style: {
-        background: '#fff',
-        borderRadius: 22,
-        padding: '42px 30px',
-        textAlign: 'center',
-        maxWidth: 370,
-        boxShadow: '0 22px 70px rgba(0,0,0,0.28)'
-      }
-    }, /*#__PURE__*/React.createElement("div", {
-      style: {
-        fontSize: 66,
-        marginBottom: 15
-      }
-    }, "\u23F3"), /*#__PURE__*/React.createElement("h2", {
-      style: {
-        color: C.gd,
-        marginBottom: 11,
-        fontSize: 21,
-        fontFamily: "'Playfair Display',serif"
-      }
-    }, "Awaiting Approval"), /*#__PURE__*/React.createElement("p", {
-      style: {
-        color: C.gr,
-        fontSize: 14,
-        lineHeight: 1.7
-      }
-    }, "Your tutor account is being reviewed."), /*#__PURE__*/React.createElement("div", {
-      style: {
-        background: C.gp,
-        borderRadius: 13,
-        padding: '15px',
-        marginTop: 18
-      }
-    }, /*#__PURE__*/React.createElement("p", {
-      style: {
-        color: C.gd,
-        fontSize: 14,
-        margin: 0,
-        fontWeight: 700
-      }
-    }, "\uD83D\uDCF1 WhatsApp admin:"), /*#__PURE__*/React.createElement("p", {
-      style: {
-        color: C.g,
-        fontSize: 22,
-        margin: '7px 0 0',
-        fontWeight: 800
-      }
-    }, "0772799672"), /*#__PURE__*/React.createElement("p", {
-      style: {
-        color: C.gr,
-        fontSize: 12,
-        margin: '4px 0 0'
-      }
-    }, "Tell them your name and email!"))));
+    if (!profile.approved) return React.createElement(TutorPending, null);
     return React.createElement(TrialGate, { role: 'tutor' }, React.createElement(TutorApp, null));
   }
   return React.createElement(TrialGate, { role: 'student' }, React.createElement(StudentApp, null));
