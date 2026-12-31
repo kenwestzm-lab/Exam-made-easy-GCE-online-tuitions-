@@ -121,68 +121,71 @@ const openFile = (url, type) => {
     window.open(url, '_blank');
   }
 };
-// Zambian Grade System
+// Zambian grades in 2027: the 2023 curriculum covers Grades 1-6 and Forms 1-3 and 5; Grades 7, 11, 12 and GCE finish the old one
 const GRADES = [
-  { id: 'grade6',  n: 'Grade 6',          level: 'primary' },
-  { id: 'grade7',  n: 'Grade 7',          level: 'primary' },
-  { id: 'grade8',  n: 'Grade 8 (Form 1)', level: 'junior' },
-  { id: 'grade9',  n: 'Grade 9 (Form 2)', level: 'junior' },
-  { id: 'grade10', n: 'Grade 10 (Form 3)',level: 'senior' },
-  { id: 'grade11', n: 'Grade 11 (Form 4)',level: 'senior' },
-  { id: 'grade12', n: 'Grade 12 (Form 5 GCE)', level: 'gce' },
-  { id: 'gce',     n: 'GCE Repeater',     level: 'gce' },
+  ...[1,2,3,4,5,6,7].map(n => ({ id: 'grade' + n, n: 'Grade ' + n, level: 'primary' })),
+  { id: 'form1', n: 'Form 1', level: 'secondary' },
+  { id: 'form2', n: 'Form 2', level: 'secondary' },
+  { id: 'form3', n: 'Form 3', level: 'secondary' },
+  { id: 'form5', n: 'Form 5 (A Level)', level: 'alevel' },
+  { id: 'grade11', n: 'Grade 11', level: 'senior' },
+  { id: 'grade12', n: 'Grade 12', level: 'senior' },
+  { id: 'gce', n: 'GCE', level: 'gce' },
 ];
+const LOW = ['grade1','grade2','grade3'], UP = ['grade4','grade5','grade6','grade7'];
+const ORD = ['form1','form2','form3','grade11','grade12','gce'], SEC = [...ORD, 'form5'];
+const sub = (id, n, i, char, ...g) => ({ id, n, i, char, grades: g.flat() });
 
-// All subjects with grade applicability
+// All subjects with grade applicability (ids are stored in the database: never renumber them)
 const SUBJECTS = [
-  // Core - all grades
-  { id: 1,  n: 'Mathematics',       i: '📐', char: 'ken',    grades: ['grade6','grade7','grade8','grade9','grade10','grade11','grade12','gce'] },
-  { id: 2,  n: 'English Language',  i: '📖', char: 'msimbi', grades: ['grade6','grade7','grade8','grade9','grade10','grade11','grade12','gce'] },
-  // Primary
-  { id: 15, n: 'Literacy (Eng)',    i: '✏️', char: 'msimbi', grades: ['grade6','grade7'] },
-  { id: 16, n: 'Numeracy',          i: '🔢', char: 'ken',    grades: ['grade6','grade7'] },
-  { id: 17, n: 'Social Studies',    i: '🤝', char: 'msimbi', grades: ['grade6','grade7'] },
-  { id: 18, n: 'Environmental Sci', i: '🌱', char: 'msimbi', grades: ['grade6','grade7'] },
-  { id: 19, n: 'Expressive Arts',   i: '🎨', char: 'msimbi', grades: ['grade6','grade7'] },
-  // Junior Secondary (Gr 8-9)
-  { id: 3,  n: 'Biology',           i: '🌿', char: 'msimbi', grades: ['grade8','grade9','grade10','grade11','grade12','gce'] },
-  { id: 4,  n: 'Chemistry',         i: '⚗️', char: 'ken',    grades: ['grade8','grade9','grade10','grade11','grade12','gce'] },
-  { id: 5,  n: 'Physics',           i: '⚡', char: 'ken',    grades: ['grade8','grade9','grade10','grade11','grade12','gce'] },
-  { id: 6,  n: 'Civic Education',   i: '🏛️', char: 'msimbi', grades: ['grade8','grade9','grade10','grade11','grade12','gce'] },
-  { id: 7,  n: 'Geography',         i: '🌍', char: 'msimbi', grades: ['grade8','grade9','grade10','grade11','grade12','gce'] },
-  { id: 10, n: 'History',           i: '📜', char: 'msimbi', grades: ['grade8','grade9','grade10','grade11','grade12','gce'] },
-  { id: 11, n: 'Religious Ed',      i: '✝️', char: 'msimbi', grades: ['grade8','grade9','grade10','grade11','grade12','gce'] },
-  { id: 20, n: 'French',            i: '🇫🇷', char: 'msimbi', grades: ['grade8','grade9','grade10','grade11','grade12','gce'] },
-  { id: 21, n: 'Zambian Language',  i: '🇿🇲', char: 'msimbi', grades: ['grade8','grade9','grade10','grade11','grade12','gce'] },
-  { id: 13, n: 'Home Economics',    i: '🏠', char: 'msimbi', grades: ['grade8','grade9','grade10','grade11','grade12','gce'] },
-  { id: 22, n: 'Design & Tech',     i: '🔧', char: 'ken',    grades: ['grade8','grade9','grade10','grade11','grade12','gce'] },
-  // Senior/GCE (Gr 10-12)
-  { id: 8,  n: 'Commerce',          i: '💼', char: 'ken',    grades: ['grade10','grade11','grade12','gce'] },
-  { id: 9,  n: 'Accounts',          i: '📊', char: 'ken',    grades: ['grade10','grade11','grade12','gce'] },
-  { id: 12, n: 'Add. Mathematics',  i: '🔢', char: 'ken',    grades: ['grade10','grade11','grade12','gce'] },
-  { id: 14, n: 'Computer Studies',  i: '💻', char: 'ken',    grades: ['grade10','grade11','grade12','gce'] },
-  { id: 23, n: 'Economics',         i: '📈', char: 'ken',    grades: ['grade10','grade11','grade12','gce'] },
-  { id: 24, n: 'Principles of Accounts', i: '🧾', char: 'ken', grades: ['grade10','grade11','grade12','gce'] },
-  { id: 25, n: 'Business Studies',  i: '🏢', char: 'ken',    grades: ['grade10','grade11','grade12','gce'] },
-  { id: 26, n: 'Agriculture',       i: '🌾', char: 'ken',    grades: ['grade8','grade9','grade10','grade11','grade12','gce'] },
-  { id: 27, n: 'Food & Nutrition',  i: '🍽️', char: 'msimbi', grades: ['grade10','grade11','grade12','gce'] },
-  { id: 28, n: 'Literature in Eng', i: '📚', char: 'msimbi', grades: ['grade10','grade11','grade12','gce'] },
+  sub(1, 'Mathematics', '📐', 'ken', UP, SEC),
+  sub(2, 'English Language', '📖', 'msimbi', UP, SEC),
+  sub(15, 'Literacy and Language', '✏️', 'msimbi', LOW),
+  sub(16, 'Maths and Science', '🔢', 'ken', LOW),
+  sub(38, 'Creative and Technology Studies', '🧩', 'msimbi', LOW),
+  sub(29, 'Science', '🔬', 'ken', UP, 'form1', 'form2', 'form3'),
+  sub(17, 'Social Studies', '🤝', 'msimbi', UP),
+  sub(30, 'Technology Studies', '🛠️', 'ken', UP, 'form1', 'form2', 'form3'),
+  sub(18, 'Environmental Sci', '🌱', 'msimbi', 'grade7'),
+  sub(19, 'Expressive Arts', '🎨', 'msimbi', UP),
+  sub(3, 'Biology', '🌿', 'msimbi', SEC),
+  sub(4, 'Chemistry', '⚗️', 'ken', SEC),
+  sub(5, 'Physics', '⚡', 'ken', SEC),
+  sub(6, 'Civic Education', '🏛️', 'msimbi', ORD),
+  sub(7, 'Geography', '🌍', 'msimbi', SEC),
+  sub(10, 'History', '📜', 'msimbi', SEC),
+  sub(11, 'Religious Ed', '✝️', 'msimbi', SEC),
+  sub(20, 'French', '🇫🇷', 'msimbi', SEC),
+  sub(21, 'Zambian Language', '🇿🇲', 'msimbi', UP, SEC),
+  sub(13, 'Home Economics', '🏠', 'msimbi', UP, ORD),
+  sub(22, 'Design & Tech', '🔧', 'ken', ORD),
+  sub(8, 'Commerce', '💼', 'ken', ORD),
+  sub(9, 'Accounts', '📊', 'ken', ORD),
+  sub(12, 'Add. Mathematics', '🔢', 'ken', SEC),
+  sub(14, 'Computer Studies', '💻', 'ken', ORD),
+  sub(31, 'Computer Science', '🖥️', 'ken', 'form1', 'form2', 'form3', 'form5'),
+  sub(23, 'Economics', '📈', 'ken', SEC),
+  sub(24, 'Principles of Accounts', '🧾', 'ken', SEC),
+  sub(25, 'Business Studies', '🏢', 'ken', SEC),
+  sub(26, 'Agriculture', '🌾', 'ken', SEC),
+  sub(27, 'Food & Nutrition', '🍽️', 'msimbi', SEC),
+  sub(28, 'Literature in Eng', '📚', 'msimbi', SEC),
+  sub(32, 'Physical Education', '⚽', 'ken', SEC),
+  sub(33, 'Travel and Tourism', '✈️', 'msimbi', SEC),
+  sub(34, 'Fashion and Fabrics', '🧵', 'msimbi', SEC),
+  sub(35, 'Hospitality Management', '🏨', 'msimbi', SEC),
+  sub(36, 'Music', '🎵', 'msimbi', SEC),
+  sub(37, 'Art and Design', '🖌️', 'msimbi', SEC),
 ];
 
-// Get subjects for a specific grade
-const subjectsForGrade = (gradeId) => {
-  if (!gradeId) return SUBJECTS;
-  // Handle old format mapping
-  const gradeMap = {
-    'Form 1': 'grade8', 'Form 2': 'grade9', 'Form 3': 'grade10',
-    'Form 4': 'grade11', 'Form 5 (Grade 11)': 'grade11',
-    'Grade 12': 'grade12', 'Repeater': 'gce'
-  };
-  const gid = gradeMap[gradeId] || gradeId;
-  const filtered = SUBJECTS.filter(s => s.grades.includes(gid));
+// Older accounts saved Grade 8/9/10 or "Form 5 (Grade 11)"
+const gradeId = g => ({ grade8: 'form1', grade9: 'form2', grade10: 'form3', 'Form 1': 'form1', 'Form 2': 'form2', 'Form 3': 'form3',
+  'Form 4': 'grade11', 'Form 5 (Grade 11)': 'grade11', 'Grade 12': 'grade12', 'Repeater': 'gce' }[g] || g);
+const subjectsForGrade = (g) => {
+  const filtered = g ? SUBJECTS.filter(s => s.grades.includes(gradeId(g))) : [];
   return filtered.length > 0 ? filtered : SUBJECTS;
 };
-const APP_VERSION = 'Version 30 Dec 2026';
+const APP_VERSION = 'Version 31 Dec 2026';
 const applyLink = t => BACKEND + '/exam/apply#' + new URLSearchParams(t ? { t, from: location.origin } : { from: location.origin });
 const PROVINCES = ["Central", "Copperbelt", "Eastern", "Luapula", "Lusaka", "Muchinga", "Northern", "North-Western", "Southern", "Western"];
 const sn = id => SUBJECTS.find(s => s.id === Number(id))?.n || 'Unknown';
@@ -4969,6 +4972,14 @@ function ChatPage() {
   const [recSecs, setRecSecs] = useState(0);
   const [waveVals, setWaveVals] = useState([4,8,5,10,6,9,4,7,5,8]);
   const cRef = useRef();
+  const [prefs, setPrefs] = useState(() => { const d = { size: 14, wall: '#ECE5DD', enter: true, sound: true, preview: true, sort: 'latest' }; try { return { ...d, ...JSON.parse(localStorage.getItem('pms_chat') || '{}') }; } catch (e) { return d; } });
+  const setPref = (k, v) => setPrefs(p => { const n = { ...p, [k]: v }; try { localStorage.setItem('pms_chat', JSON.stringify(n)); } catch (e) {} return n; });
+  const soundOn = useRef(true); soundOn.current = prefs.sound;
+  const beep = () => { if (!soundOn.current) return; try { const a = window.__beep || (window.__beep = new (window.AudioContext || window.webkitAudioContext)()); const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.06; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.12); } catch (e) {} };
+  const [giName, setGiName] = useState('');
+  const [giBusy, setGiBusy] = useState(false);
+  const [giErr, setGiErr] = useState('');
+  const [giPhoto, setGiPhoto] = useState(null);
   const mediaRec = useRef(null);
   const audioChunks = useRef([]);
   const recTimer = useRef(null);
@@ -4999,6 +5010,7 @@ function ChatPage() {
       const msgMap = {};
       const unreadMap = {};
       d.forEach(m => {
+        if (m.type === 'group') { msgMap['g'+m.subject_id] = {text: m.content||'Media', time: m.createdAt}; return; }
         const sid = m.sender_id?.toString ? m.sender_id.toString() : m.sender_id;
         const rid = m.receiver_id?.toString ? m.receiver_id.toString() : m.receiver_id;
         const otherId = sid === myId ? rid : sid;
@@ -5039,6 +5051,7 @@ function ChatPage() {
         setMsgs(p => p.find(m=>m._id===msg._id) ? p : [...p, msg]);
         setTimeout(() => cRef.current?.scrollTo(0,99999), 100);
       } else if (msg.sender_id !== profile?._id) {
+        beep();
         setUnread(p => ({...p, [msg.sender_id]: (p[msg.sender_id]||0)+1}));
       }
     };
@@ -5142,7 +5155,7 @@ function ChatPage() {
       const saved = await r.json().catch(()=>null);
       if (saved?._id) {
         setMsgs(p=>p.map(m=>m._id===tempId?saved:m));
-        const lkey = tab==='direct'?sel?._id:(typeof selG==='string'&&selG.length===24?'cg'+selG:'g'+selG);
+        const lkey = tab==='direct'?sel?._id:'g'+selG;
         setLastMsg(p=>({...p,[lkey]:{text:saved.image_url?(saved.content||'Voice message'):saved.content||'',time:saved.createdAt}}));
       } else setMsgs(p=>p.filter(m=>m._id!==tempId));
     } catch(e) { setMsgs(p=>p.filter(m=>m._id!==tempId)); }
@@ -5247,10 +5260,6 @@ function ChatPage() {
   if (showGroupInfo) {
     const gData = myGroups.find(g=>g._id===selG);
     const isAdmin = gData?.admins?.some(a=>(a._id||a)?.toString()===profile?._id?.toString());
-    const [giName,setGiName] = React.useState(gData?.name||'');
-    const [giBusy,setGiBusy] = React.useState(false);
-    const [giErr,setGiErr] = React.useState('');
-    const [giPhoto,setGiPhoto] = React.useState(null);
     const saveInfo = async () => {
       setGiBusy(true); setGiErr('');
       try {
@@ -5377,6 +5386,16 @@ function ChatPage() {
             )
           )
         ),
+        React.createElement('div',{style:{background:'#fff',borderRadius:14,padding:16,marginBottom:14,boxShadow:'0 1px 4px rgba(0,0,0,0.08)'}},
+          React.createElement('div',{style:{fontSize:13,fontWeight:700,color:'#075E54',marginBottom:10}},'Chats'),
+          [['Text size','size',[[14,'Normal'],[16,'Large'],[19,'Extra large']]],['Sort chats by','sort',[['latest','Latest message'],['name','Name']]]].map(([label,k,list])=>React.createElement('div',{key:k,style:{marginBottom:12}},
+            React.createElement('div',{style:{fontWeight:600,fontSize:14,marginBottom:6}},label),
+            React.createElement('div',{style:{display:'flex',gap:6,flexWrap:'wrap'}},list.map(([v,t])=>React.createElement('button',{key:v,type:'button',onClick:()=>setPref(k,v),style:BT(prefs[k]===v?'p':'gh',true)},t))))),
+          React.createElement('div',{style:{fontWeight:600,fontSize:14,marginBottom:6}},'Chat wallpaper'),
+          React.createElement('div',{style:{display:'flex',gap:10,marginBottom:8}},['#ECE5DD','#ffffff','#dbeafe','#dcfce7','#fce7f3','#fef3c7'].map(c=>React.createElement('button',{key:c,type:'button','aria-label':'Wallpaper '+c,onClick:()=>setPref('wall',c),style:{width:34,height:34,borderRadius:'50%',background:c,border:prefs.wall===c?'3px solid #075E54':'1px solid #ccc',cursor:'pointer'}}))),
+          [['enter','Enter key sends','Turn off to send only with the button'],['sound','Message sound','A short beep for new direct messages'],['preview','Show message preview','Show the last message in the chat list']].map(([k,label,help])=>React.createElement('label',{key:k,style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,padding:'10px 0',borderTop:'1px solid #f0f2f5',cursor:'pointer'}},
+            React.createElement('div',null,React.createElement('div',{style:{fontWeight:600,fontSize:14}},label),React.createElement('div',{style:{fontSize:12,color:'#666'}},help)),
+            React.createElement('input',{type:'checkbox',checked:!!prefs[k],onChange:e=>setPref(k,e.target.checked),style:{width:22,height:22,accentColor:'#075E54'}})))),
         blocked.length>0&&React.createElement('div',{style:{background:'#fff',borderRadius:14,padding:16,marginBottom:14,boxShadow:'0 1px 4px rgba(0,0,0,0.08)'}},
           React.createElement('div',{style:{fontSize:13,fontWeight:700,color:'#075E54',marginBottom:12}},'Blocked Users'),
           blocked.map(u=>React.createElement('div',{key:u._id,style:{display:'flex',alignItems:'center',gap:12,padding:'10px 0',borderBottom:'1px solid #f0f2f5'}},
@@ -5403,15 +5422,18 @@ function ChatPage() {
       const keyB = tab==='direct' ? b._id : 'g'+b.id;
       const tA = lastMsg[keyA]?.time ? new Date(lastMsg[keyA].time) : new Date(0);
       const tB = lastMsg[keyB]?.time ? new Date(lastMsg[keyB].time) : new Date(0);
-      return tB - tA;
+      const nameOf = x => String(tab==='direct' ? x.name : x.n);
+      if (prefs.sort === 'name') return nameOf(a).localeCompare(nameOf(b));
+      return (tB - tA) || nameOf(a).localeCompare(nameOf(b));
     });
+    const when = ts => new Date(ts).toDateString() === new Date().toDateString() ? ftime(ts) : fdate(ts);
 
     return React.createElement('div', {style:{height:'100%',display:'flex',flexDirection:'column',background:'#f0f2f5'}},
       // Header
       React.createElement('div', {style:{background:waGreen,color:'#fff',padding:'12px 16px',display:'flex',alignItems:'center',gap:10,flexShrink:0}},
         React.createElement('div', {style:{flex:1,fontWeight:700,fontSize:18,fontFamily:"'Playfair Display',serif"}},'Chats'),
         React.createElement('div', {style:{display:'flex',gap:12,alignItems:'center',position:'relative'}},
-          React.createElement('span', {style:{fontSize:20,cursor:'pointer'}}, '\uD83D\uDD0D'),
+          React.createElement('span', {style:{fontSize:20,cursor:'pointer'}, onClick:()=>setShowSettings(true), title:'Chat settings'}, '\u2699\uFE0F'),
           React.createElement('span', {style:{fontSize:22,cursor:'pointer'}, onClick:()=>setShowMenu(p=>!p)}, '\u22EE'),
           showMenu && React.createElement('div', {style:{position:'absolute',right:0,top:30,background:'#fff',borderRadius:10,boxShadow:'0 4px 20px rgba(0,0,0,0.25)',zIndex:200,minWidth:170,overflow:'hidden'}},
             [['+New Group',()=>{setShowMenu(false);setShowNewGroup(true);}],['Settings',()=>{setShowMenu(false);setShowSettings(true);}]].map(([label,fn])=>
@@ -5445,10 +5467,10 @@ function ChatPage() {
             React.createElement('div',{style:{flex:1,minWidth:0}},
               React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},
                 React.createElement('div',{style:{fontWeight:600,fontSize:15,color:'#111'}},tab==='direct'?item.name:item.n),
-                lastMsg[key]?.time && React.createElement('div',{style:{fontSize:11,color:'#999',flexShrink:0}},ftime(lastMsg[key].time))
+                lastMsg[key]?.time && React.createElement('div',{style:{fontSize:11,color:'#999',flexShrink:0,marginLeft:8}},when(lastMsg[key].time))
               ),
               React.createElement('div',{style:{fontSize:12,color:unread[key]>0?'#111':'#666',fontWeight:unread[key]>0?600:400,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},
-                lastMsg[key]?.text || (tab==='direct'?'Tap to message':'Tap to open group'))
+                (prefs.preview && lastMsg[key]?.text) || (tab==='direct'?'Tap to message':'Tap to open group'))
             ),
             ucount>0 && React.createElement('div',{style:{background:'#25D366',color:'#fff',borderRadius:'50%',width:20,height:20,display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,fontWeight:700,flexShrink:0}},ucount>9?'9+':ucount)
           );
@@ -5471,12 +5493,12 @@ function ChatPage() {
     grouped.push({type:'msg',msg:m});
   });
 
-  return React.createElement('div',{style:{height:'100%',display:'flex',flexDirection:'column',background:'#ECE5DD'}},
+  return React.createElement('div',{style:{height:'100%',display:'flex',flexDirection:'column',background:prefs.wall}},
     // Header
     React.createElement('div',{style:{background:waGreen,color:'#fff',padding:'10px 14px',display:'flex',alignItems:'center',gap:12,flexShrink:0}},
       React.createElement('button',{onClick:()=>{setSel(null);setSelG(null);},style:{background:'none',border:'none',color:'#fff',fontSize:22,cursor:'pointer',padding:0,lineHeight:1}},'\u2190'),
       React.createElement('div',{style:{width:38,height:38,borderRadius:'50%',background:'rgba(255,255,255,0.2)',display:'flex',alignItems:'center',justifyContent:'center',fontWeight:700,fontSize:16,flexShrink:0}},avatar),
-      React.createElement('div',{style:{flex:1},onClick:()=>tab==='group'&&typeof selG==='string'&&selG.length===24?setShowGroupInfo(true):null},
+      React.createElement('div',{style:{flex:1},onClick:()=>tab==='group'&&typeof selG==='string'&&selG.length===24?(setGiName(myGroups.find(g=>g._id===selG)?.name||''),setGiErr(''),setGiPhoto(null),setShowGroupInfo(true)):null},
         React.createElement('div',{style:{fontWeight:700,fontSize:15}},cn),
         React.createElement('div',{style:{fontSize:11,opacity:0.8}},tab==='direct'?(onlineUsers.has(sel?._id)?'online':(sel?.role||'')):tab==='group'&&typeof selG==='string'&&selG.length===24?'Tap for group info':'Group chat')
       )
@@ -5513,8 +5535,8 @@ function ChatPage() {
               : React.createElement('img',{src:m.image_url,onClick:()=>window.open(m.image_url,'_blank'),style:{maxWidth:220,borderRadius:8,display:'block',marginBottom:m.content?4:0,cursor:'pointer'}})
             ),
             m.content && (isLink
-              ? React.createElement('div',{style:{fontSize:14,lineHeight:1.5,wordBreak:'break-word',color:'#1a73e8',textDecoration:'underline',cursor:'pointer'},onClick:()=>{const url=m.content.startsWith('http')?m.content:'https://'+m.content;window.open(url,'_blank');}},m.content)
-              : React.createElement('div',{style:{fontSize:14,lineHeight:1.5,wordBreak:'break-word',color:'#111'}},m.content)
+              ? React.createElement('div',{style:{fontSize:prefs.size,lineHeight:1.5,wordBreak:'break-word',color:'#1a73e8',textDecoration:'underline',cursor:'pointer'},onClick:()=>{const url=m.content.startsWith('http')?m.content:'https://'+m.content;window.open(url,'_blank');}},m.content)
+              : React.createElement('div',{style:{fontSize:prefs.size,lineHeight:1.5,wordBreak:'break-word',whiteSpace:'pre-wrap',color:'#111'}},m.content)
             ),
             React.createElement('div',{style:{display:'flex',justifyContent:'flex-end',alignItems:'center',gap:3,marginTop:2}},
               React.createElement('span',{style:{fontSize:10,color:'#666'}},ftime(m.createdAt)),
@@ -5556,7 +5578,7 @@ function ChatPage() {
         React.createElement('input',{type:'file',accept:'image/*,video/mp4',style:{display:'none'},onChange:e=>{const f=e.target.files?.[0];if(!f)return;setMediaFile(f);if(f.type.startsWith('image/')){const r=new FileReader();r.onload=ev=>setMediaPreview(ev.target.result);r.readAsDataURL(f);}else setMediaPreview(null);}})
       ),
       React.createElement('div',{style:{flex:1,background:'#fff',borderRadius:24,padding:'8px 14px',display:'flex',alignItems:'center',gap:8,boxShadow:'0 1px 3px rgba(0,0,0,0.1)'}},
-        React.createElement('input',{value:input,onChange:e=>setInput(e.target.value),onKeyDown:e=>e.key==='Enter'&&!e.shiftKey&&(e.preventDefault(),send()),placeholder:'Type a message',style:{flex:1,border:'none',outline:'none',fontSize:14,background:'transparent',color:'#111'}}),
+        React.createElement('input',{value:input,onChange:e=>setInput(e.target.value),onKeyDown:e=>prefs.enter&&e.key==='Enter'&&!e.shiftKey&&(e.preventDefault(),send()),placeholder:'Type a message',style:{flex:1,border:'none',outline:'none',fontSize:14,background:'transparent',color:'#111'}}),
         React.createElement('span',{style:{fontSize:18,cursor:'pointer'}},'\uD83D\uDE42')
       ),
       React.createElement('button',{
@@ -5565,6 +5587,18 @@ function ChatPage() {
       }, input.trim()||mediaFile||audioBlob ? '\u27A4' : (recording?'\u23F9':'\uD83C\uDFA4'))
     )
   );
+}
+
+// Turns the simple markdown AI teachers write into readable text
+function rich(text) {
+  const h = React.createElement;
+  const inline = line => line.split(/(\*\*[^*]+\*\*)/g).map((part, i) => /^\*\*[^*]+\*\*$/.test(part) ? h('b', { key: i }, part.slice(2, -2)) : part.replace(/\*\*|`/g, '').replace(/(^|[\s("“])\*(?=\S)/g, '$1').replace(/(\S)\*(?=$|[\s.,;:!?)"”])/g, '$1'));
+  return String(text || '').split('\n').map((line, i) => {
+    const head = /^\s*#{1,6}\s+(.*)/.exec(line), dot = /^\s*[-*•]\s+(.*)/.exec(line);
+    if (head) return h('div', { key: i, style: { fontWeight: 700, margin: '6px 0 2px' } }, inline(head[1]));
+    if (dot) return h('div', { key: i, style: { display: 'flex', gap: 6 } }, h('span', null, '•'), h('span', null, inline(dot[1])));
+    return h('div', { key: i, style: { minHeight: line.trim() ? undefined : 8 } }, inline(line));
+  });
 }
 
 function QuestionsPage() {
@@ -5808,7 +5842,7 @@ function QuestionsPage() {
           !me && (t ? face(t) : h('div', { className: 'qa-face', style: { background: '#94a3b8' } }, '👤')),
           h('div', { className: 'qa-msg' + (t ? ' teacher' : me ? ' mine' : '') },
             !me && h('div', { className: 'qa-name' }, t ? t.name : 'Classmate'),
-            h('div', null, text),
+            h('div', null, t ? rich(text) : text),
             h('div', { className: 'qa-meta' }, ftime(m.createdAt),
               t && h('button', { type: 'button', onClick: () => ZambianVoice.speak(text, t.name.includes("M'simbi") ? 'female' : 'male') }, '🔊 Listen'))));
       }),
@@ -5906,7 +5940,7 @@ function ProfilePage() {
       marginBottom: 13,
       fontSize: 19
     }
-  }, "\uD83D\uDC64 My Profile"), /*#__PURE__*/React.createElement("div", {
+  }, "\uD83D\uDC64 My Profile"), React.createElement('button', { type: 'button', style: { ...BT('p', true), width: '100%', marginBottom: 12 }, onClick: () => { window.__feedTab = 'me'; goTo({ page: 'feed' }); } }, '🌍 My public profile, posts and privacy'), /*#__PURE__*/React.createElement("div", {
     style: CD
   }, /*#__PURE__*/React.createElement("div", {
     style: {
@@ -6762,13 +6796,14 @@ function TutorSubscribe() {
   const [txn, setTxn] = useState('');
   const [receipt, setReceipt] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [find, setFind] = useState('');
   const [, setTick] = useState(0);
   const skew = useRef(0);
   const sName = (id) => { const s = SUBJECTS.find(x => x.id === Number(id)); return s ? s.i + ' ' + s.n : 'Subject ' + id; };
   const tid = (x) => String(x && (x._id || x));
   const load = () => {
     apiFetch('GET', '/tutor-pay/tutors', null, tok()).then(d => setTutors(Array.isArray(d) ? d : [])).catch(() => {});
-    apiFetch('GET', '/tutor-pay/access/mine', null, tok()).then(d => { if (Array.isArray(d)) { setAccess(d); if (d[0]) skew.current = new Date(d[0].server_time).getTime() - Date.now(); } }).catch(() => {});
+    apiFetch('GET', '/tutor-pay/access/mine', null, tok()).then(d => { if (Array.isArray(d)) { setAccess(d.filter(a => a.subject_id != null)); if (d[0]) skew.current = new Date(d[0].server_time).getTime() - Date.now(); } }).catch(() => {});
     apiFetch('GET', '/tutor-pay/mine', null, tok()).then(d => setPays(Array.isArray(d) ? d : [])).catch(() => {});
   };
   useEffect(() => {
@@ -6794,6 +6829,7 @@ function TutorSubscribe() {
     try {
       const d = await apiFetch('GET', '/tutor-pay/tutors/' + t._id + '/details', null, tok());
       setDet(d); if (d.methods && d.methods[0]) setMethod(d.methods[0].method);
+      if (preset && !(d.subject_prices || []).some(p => Number(p.subject_id) === Number(preset))) setSubj(null);
     } catch (e) { add({ title: 'Not available', body: e.message, icon: '⚠️', type: 'w' }); setTutor(null); }
   };
   useEffect(() => {
@@ -6801,6 +6837,7 @@ function TutorSubscribe() {
       const t = tutors.find(x => String(x._id) === String(window.__subTutor));
       const ps = window.__subSubject; window.__subTutor = null; window.__subSubject = null;
       if (t) openTutor(t, ps ? Number(ps) : null);
+      else add({ title: 'Tutor not ready for payments', body: 'This tutor has not added payment details yet. Choose another tutor or ask the admin.', icon: '⚠️', type: 'w' });
     }
   }, [tutors]);
 
@@ -6819,71 +6856,83 @@ function TutorSubscribe() {
     } catch (e) { add({ title: 'Error', body: e.message, icon: '❌', type: 'd' }); }
     finally { setBusy(false); }
   };
-  const wrap = { maxWidth: 640, paddingBottom: 28 };
+  const wrap = { maxWidth: 720, paddingBottom: 90 };
+  const style = h('style', null, SUB_CSS);
+  const face = t => h('div', { className: 'sb-face' }, t.avatarUrl ? h('img', { src: t.avatarUrl, alt: '' }) : String(t.name || '?')[0]);
+  const copy = async text => { try { await navigator.clipboard.writeText(text); add({ title: '✅ Number copied', icon: '📋', type: 'i' }); } catch (e) { window.prompt('Copy this number', text); } };
 
   if (tutor && subj) {
     const pr = priceOf(subj);
-    return h('div', { style: wrap },
-      h('button', { onClick: () => setSubj(null), style: { ...TP_btn('#6b7280'), marginBottom: 12 } }, '← Back to subjects'),
-      h('div', { style: TP_card },
-        h('h3', { style: { margin: '0 0 6px', color: '#064d2c' } }, sName(subj) + ' with ' + tutor.name),
-        !det || !pr ? h('p', null, 'Loading payment details...') : h('div', null,
-          h('p', { style: { fontSize: 13, color: '#374151' } }, 'Price: ', h('b', null, 'K' + pr.price + ' per month'), ' · You get access to ', h('b', null, sName(subj)), ' only.'),
-          h('div', { style: { fontWeight: 700, margin: '8px 0', color: '#064d2c' } }, '💳 Send money to:'),
-          det.methods.map((m, i) => h('div', { key: i, onClick: () => setMethod(m.method), style: { border: '2px solid ' + (method === m.method ? '#064d2c' : '#e5e7eb'), borderRadius: 10, padding: 10, marginBottom: 8, cursor: 'pointer', background: method === m.method ? '#ecfdf5' : '#fff' } },
-            h('div', { style: { fontWeight: 700 } }, m.method),
-            h('div', { style: { fontSize: 18, fontWeight: 800, color: '#064d2c', letterSpacing: 1 } }, m.account_number),
-            h('div', { style: { fontSize: 12, color: '#6b7280' } }, 'Name: ' + m.account_name),
-            m.instructions && h('div', { style: { fontSize: 12, color: '#6b7280' } }, m.instructions))),
-          h('label', { style: { fontSize: 12, fontWeight: 600 } }, 'Months'),
-          h('select', { value: months, onChange: e => setMonths(Number(e.target.value)), style: TP_inp }, [1, 2, 3, 4, 5, 6, 12].map(n => h('option', { key: n, value: n }, n + ' month(s) – K' + pr.price * n))),
-          h('label', { style: { fontSize: 12, fontWeight: 600 } }, 'Reference / Transaction ID (from your SMS)'),
+    return h('div', { style: wrap, className: 'sb' }, style,
+      h('button', { type: 'button', className: 'sb-back', onClick: () => setSubj(null) }, '← Back to subjects'),
+      h('div', { className: 'sb-hero' }, h('small', null, 'You are subscribing to'), h('h2', null, sName(subj)), h('p', null, 'with ' + tutor.name + (pr ? ' · K' + pr.price + ' per month' : ''))),
+      !det || !pr ? h('div', { className: 'sb-card' }, 'Loading payment details...') : h('div', null,
+        h('div', { className: 'sb-card' }, h('h4', null, '1. Send the money'),
+          det.methods.map((m, i) => h('div', { key: i, className: 'sb-method' + (method === m.method ? ' on' : ''), onClick: () => setMethod(m.method) },
+            h('div', null, h('b', null, m.method), h('div', { className: 'sb-number' }, m.account_number), h('small', null, 'Name: ' + m.account_name), m.instructions && h('small', null, m.instructions)),
+            h('button', { type: 'button', onClick: e => { e.stopPropagation(); setMethod(m.method); copy(m.account_number); } }, 'Copy')))),
+        h('div', { className: 'sb-card' }, h('h4', null, '2. Choose how long'),
+          h('div', { className: 'sb-chips' }, [1, 2, 3, 6, 12].map(n => h('button', { key: n, type: 'button', className: months === n ? 'on' : '', onClick: () => setMonths(n) }, n + (n === 1 ? ' month' : ' months'))))),
+        h('div', { className: 'sb-card' }, h('h4', null, '3. Tell the tutor you paid'),
+          h('label', null, 'Reference / Transaction ID from your SMS'),
           h('input', { value: txn, onChange: e => setTxn(e.target.value), placeholder: 'e.g. MP260103.1234.A56789', style: TP_inp }),
-          h('label', { style: { fontSize: 12, fontWeight: 600 } }, 'Screenshot (optional)'),
+          h('label', null, 'Screenshot (optional)'),
           h('input', { type: 'file', accept: 'image/*', onChange: e => setReceipt(e.target.files[0] || null), style: { ...TP_inp, padding: 6 } }),
-          h('button', { onClick: submit, disabled: busy, style: { ...TP_btn(), width: '100%', opacity: busy ? .6 : 1 } }, busy ? 'Submitting...' : 'Submit payment of K' + pr.price * months))));
+          h('button', { type: 'button', onClick: submit, disabled: busy, className: 'sb-btn wide' }, busy ? 'Submitting...' : 'Submit payment of K' + pr.price * months),
+          h('small', null, 'The subject unlocks as soon as the tutor approves your payment.'))));
   }
 
-  if (tutor) return h('div', { style: wrap },
-    h('button', { onClick: () => { setTutor(null); setDet(null); }, style: { ...TP_btn('#6b7280'), marginBottom: 12 } }, '← Back to tutors'),
-    h('h3', { style: { color: '#064d2c', margin: '0 0 4px' } }, tutor.name),
-    h('p', { style: { color: '#6b7280', fontSize: 13, marginBottom: 12 } }, 'Choose the subject you want to learn. You only get access to the subjects you pay for.'),
-    !det ? h('p', null, 'Loading...') : det.subject_prices.map(p => {
+  if (tutor) return h('div', { style: wrap, className: 'sb' }, style,
+    h('button', { type: 'button', className: 'sb-back', onClick: () => { setTutor(null); setDet(null); } }, '← Back to tutors'),
+    h('div', { className: 'sb-hero row' }, face(tutor), h('div', null, h('h2', null, tutor.name), h('p', null, tutor.bio || 'Pick the subject you want to learn.'))),
+    !det ? h('div', { className: 'sb-card' }, 'Loading...') : h('div', { className: 'sb-grid' }, det.subject_prices.map(p => {
       const a = accFor(tutor._id, p.subject_id), left = a ? TP_left(a.expires_at, skew.current) : null, pend = pendFor(tutor._id, p.subject_id);
-      return h('div', { key: p.subject_id, style: TP_card },
-        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
-          h('div', null, h('div', { style: { fontWeight: 700 } }, sName(p.subject_id)), h('div', { style: { fontSize: 12, color: '#6b7280' } }, 'K' + p.price + ' / month')),
-          h('button', { onClick: () => setSubj(p.subject_id), disabled: !!pend, style: { ...TP_btn(), opacity: pend ? .5 : 1 } }, pend ? 'Awaiting approval' : left ? 'Renew' : 'Subscribe')),
-        left && h('div', { style: { marginTop: 8, fontSize: 12, color: '#065f46', fontWeight: 600 } }, '🔓 Unlocked · expires in ' + left + ' (' + TP_date(a.expires_at) + ')'),
-        !left && a && h('div', { style: { marginTop: 8, fontSize: 12, color: '#991b1b', fontWeight: 600 } }, '🔒 Expired on ' + TP_date(a.expires_at) + '. Renew to unlock again.'));
-    }));
+      return h('div', { key: p.subject_id, className: 'sb-card' },
+        h('b', null, sName(p.subject_id)),
+        h('div', { className: 'sb-price' }, 'K' + p.price, h('small', null, ' / month')),
+        left && h('div', { className: 'sb-ok' }, '🔓 ' + left + ' left'),
+        !left && a && h('div', { className: 'sb-bad' }, '🔒 Expired'),
+        h('button', { type: 'button', className: 'sb-btn wide', onClick: () => setSubj(p.subject_id), disabled: !!pend }, pend ? 'Awaiting approval' : left ? 'Renew' : 'Subscribe'));
+    })));
 
   const myAcc = access.filter(a => a.tutor);
-  return h('div', { style: wrap },
-    h('h2', { style: { color: '#064d2c', marginBottom: 4, fontSize: 19 } }, '💳 Subscribe by Subject'),
-    h('p', { style: { color: '#6b7280', fontSize: 13, marginBottom: 14 } }, 'Choose a tutor, then the subject. Pay that tutor monthly price for the subject. Only the subjects you pay for are unlocked.'),
-    myAcc.length > 0 && h('div', { style: TP_card },
-      h('div', { style: { fontWeight: 700, marginBottom: 8 } }, 'My subscriptions'),
-      myAcc.map(a => { const left = TP_left(a.expires_at, skew.current);
-        return h('div', { key: tid(a.tutor) + a.subject_id, style: { display: 'flex', justifyContent: 'space-between', gap: 8, padding: '6px 0', borderTop: '1px solid #f3f4f6', fontSize: 13 } },
-          h('span', null, sName(a.subject_id) + ' · ' + a.tutor.name),
-          h('span', { style: { fontWeight: 700, color: left ? '#065f46' : '#991b1b', textAlign: 'right' } }, left ? '⏳ ' + left : '🔒 Expired')); })),
-    tutors.length === 0 && h('div', { style: { ...TP_card, textAlign: 'center', color: '#6b7280' } }, 'No tutors are accepting payments yet.'),
-    tutors.map(t => h('div', { key: t._id, style: TP_card },
-      h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
-        h('div', null, h('div', { style: { fontWeight: 700, fontSize: 15 } }, t.name), h('div', { style: { fontSize: 12, color: '#6b7280' } }, t.subject_prices.length + ' subject(s) · from K' + t.price_per_month + ' / month')),
-        h('button', { onClick: () => openTutor(t), style: TP_btn() }, 'Choose subject')),
-      h('div', { style: { fontSize: 11, color: '#064d2c', marginTop: 6 } }, t.subject_prices.slice(0, 6).map(p => sName(p.subject_id) + ' K' + p.price).join(' · ') + (t.subject_prices.length > 6 ? ' …' : '')))),
-    pays.length > 0 && h('div', { style: TP_card },
-      h('div', { style: { fontWeight: 700, marginBottom: 8 } }, 'My payments'),
-      pays.map(p => {
-        const latest = p.status === 'approved' && p.expires_at && pays.find(x => x.status === 'approved' && tid(x.tutor_id) === tid(p.tutor_id) && Number(x.subject_id) === Number(p.subject_id)) === p;
-        const left = latest ? TP_left(p.expires_at, skew.current) : null;
-        return h('div', { key: p._id, style: { display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderTop: '1px solid #f3f4f6', fontSize: 13 } },
-          h('span', null, (p.tutor_id && p.tutor_id.name || 'Tutor') + ' · ' + sName(p.subject_id) + ' · K' + p.amount + ' · ' + p.months + 'm',
-            latest && h('div', { style: { fontSize: 11, fontWeight: 700, color: left ? '#065f46' : '#991b1b' } }, left ? '⏳ ' + left + ' left' : '🔒 Expired ' + TP_date(p.expires_at))),
-          TP_badge(p.status)); })));
+  const active = myAcc.filter(a => TP_left(a.expires_at, skew.current));
+  const ended = myAcc.filter(a => !TP_left(a.expires_at, skew.current));
+  const words = find.trim().toLowerCase();
+  const shown = tutors.filter(t => !words || (t.name + ' ' + t.subject_prices.map(p => sName(p.subject_id)).join(' ')).toLowerCase().includes(words));
+  const renew = a => { const t = tutors.find(x => String(x._id) === tid(a.tutor)); if (t) openTutor(t, Number(a.subject_id)); else add({ title: 'Tutor not available', body: 'This tutor is not accepting payments now.', icon: '⚠️', type: 'w' }); };
+  return h('div', { style: wrap, className: 'sb' }, style,
+    h('div', { className: 'sb-hero' }, h('h2', null, 'Unlock your subjects'), h('p', null, 'Choose a tutor, pick a subject, send mobile money and enter the reference.'),
+      h('div', { className: 'sb-stats' }, [[active.length, 'Active'], [pays.filter(p => p.status === 'pending').length, 'Pending'], [ended.length, 'Expired']].map(([n, t]) => h('div', { key: t }, h('b', null, n), h('span', null, t))))),
+    active.length > 0 && h('div', { className: 'sb-card' }, h('h4', null, 'Active now'),
+      active.map(a => h('div', { key: tid(a.tutor) + a.subject_id, className: 'sb-line' }, h('div', null, h('b', null, sName(a.subject_id)), h('small', null, a.tutor.name)), h('span', { className: 'sb-ok' }, '⏳ ' + TP_left(a.expires_at, skew.current))))),
+    ended.length > 0 && h('div', { className: 'sb-card' }, h('h4', null, 'Expired'),
+      ended.map(a => h('div', { key: tid(a.tutor) + a.subject_id, className: 'sb-line' }, h('div', null, h('b', null, sName(a.subject_id)), h('small', null, a.tutor.name)), h('button', { type: 'button', className: 'sb-btn', onClick: () => renew(a) }, 'Renew')))),
+    h('h4', { className: 'sb-title' }, 'Tutors'),
+    h('input', { value: find, onChange: e => setFind(e.target.value), placeholder: 'Search a tutor or subject…', style: TP_inp }),
+    shown.length === 0 && h('div', { className: 'sb-card' }, tutors.length ? 'No tutor matches that search.' : 'No tutors are accepting payments yet.'),
+    shown.map(t => h('div', { key: t._id, className: 'sb-card' },
+      h('div', { className: 'sb-tutor' }, face(t), h('div', null, h('b', null, t.name), h('small', null, '✔ Approved tutor · ' + t.subject_prices.length + ' subject(s)')), h('div', { className: 'sb-price' }, h('small', null, 'from '), 'K' + t.price_per_month)),
+      h('div', { className: 'sb-tags' }, t.subject_prices.slice(0, 5).map(p => h('span', { key: p.subject_id }, sName(p.subject_id) + ' · K' + p.price)), t.subject_prices.length > 5 && h('span', null, '+' + (t.subject_prices.length - 5) + ' more')),
+      h('button', { type: 'button', className: 'sb-btn wide', onClick: () => openTutor(t) }, 'Choose subject'))),
+    pays.length > 0 && h('div', { className: 'sb-card' }, h('h4', null, 'Payment history'),
+      pays.map(p => h('div', { key: p._id, className: 'sb-line' },
+        h('div', null, h('b', null, sName(p.subject_id)), h('small', null, (p.tutor_id && p.tutor_id.name || 'Tutor') + ' · K' + p.amount + ' · ' + p.months + ' month(s)')),
+        TP_badge(p.status)))));
 }
+
+const SUB_CSS = `.sb-hero{background:linear-gradient(135deg,#04371f,#0b7a47);color:#fff;border-radius:18px;padding:18px;margin-bottom:12px}.sb-hero h2{margin:2px 0;font-size:22px;color:#fff}.sb-hero p{margin:4px 0 0;font-size:13px;opacity:.88}.sb-hero.row{display:flex;gap:12px;align-items:center}
+.sb-stats{display:flex;gap:8px;margin-top:12px}.sb-stats div{flex:1;background:#ffffff1f;border-radius:12px;padding:8px;text-align:center}.sb-stats b{display:block;font-size:20px}.sb-stats span{font-size:11px}
+.sb-card{background:#fff;border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 3px 14px rgba(6,77,44,.08)}.sb h4{margin:0 0 10px;color:#064d2c;font-size:15px}.sb h4.sb-title{margin-top:18px}.sb small{display:block;color:#5b6f64;font-size:12px}.sb label{font-size:12px;font-weight:600}
+.sb-line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #eef2f0}.sb-ok{color:#065f46;font-weight:700;font-size:12px;text-align:right}.sb-bad{color:#b91c1c;font-weight:700;font-size:12px}
+.sb-face{width:48px;height:48px;border-radius:50%;background:#0b7a47;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;overflow:hidden;flex:0 0 48px}.sb-face img{width:100%;height:100%;object-fit:cover}
+.sb-tutor{display:flex;gap:10px;align-items:center}.sb-tutor>div:nth-child(2){flex:1;min-width:0}.sb-price{font-size:20px;font-weight:800;color:#064d2c}.sb .sb-price small{display:inline;font-weight:400}
+.sb-tags{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.sb-tags span{background:#eef6f1;border-radius:20px;padding:4px 10px;font-size:11px;color:#064d2c}
+.sb-btn{background:#064d2c;color:#fff;border:0;border-radius:10px;padding:9px 14px;font-weight:700;font-size:13px;cursor:pointer}.sb-btn.wide{width:100%;padding:12px;margin-top:8px}.sb-btn:disabled{opacity:.5}
+.sb-back{background:#e5ede8;border:0;border-radius:10px;padding:9px 14px;margin-bottom:10px;cursor:pointer}.sb-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.sb-grid .sb-card{margin:0}
+.sb-method{display:flex;justify-content:space-between;align-items:center;gap:10px;border:2px solid #e5e7eb;border-radius:12px;padding:10px;margin-bottom:8px;cursor:pointer}.sb-method.on{border-color:#064d2c;background:#ecfdf5}.sb-number{font-size:19px;font-weight:800;color:#064d2c;letter-spacing:1px}
+.sb-method button{background:#064d2c;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer}.sb .sb-hero small,.sb .sb-hero p{color:#e6f4ec}
+.sb-chips{display:flex;flex-wrap:wrap;gap:8px}.sb-chips button{border:1px solid #cbd8d1;background:#fff;border-radius:20px;padding:8px 14px;cursor:pointer}.sb-chips button.on{background:#064d2c;color:#fff}`;
 
 function TutorPayPanel(props) {
   const mode = (props && props.mode) || 'pay';
@@ -7217,7 +7266,7 @@ function SubscribePageOld() {
       margin: '0 0 13px',
       fontSize: 14
     }
-  }, "\uD83D\uDCDA Select Subjects (" + (GRADES.find(g=>g.id===myGrade)?.n || 'All Grades') + ")"), /*#__PURE__*/React.createElement("div", {
+  }, "\uD83D\uDCDA Select Subjects (" + (GRADES.find(g=>g.id===gradeId(myGrade))?.n || 'All Grades') + ")"), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
       gridTemplateColumns: 'repeat(auto-fill,minmax(115px,1fr))',
@@ -8580,7 +8629,10 @@ function EnhancedLiveClassesPage({ subs, pays }) {
   const { data: classes, refetch } = useApiData('/live-classes');
   const [activeClass, setActiveClass] = useState(null);
   const [lobbyClass, setLobbyClass] = useState(null);
-  const [viewMode, setViewMode] = useState('upcoming');
+  const [viewMode, setViewMode] = useState('all');
+  const [find, setFind] = useState('');
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t); }, []);
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get('class');
     if (!id || !classes.length || window.__classDeepDone) return;
@@ -8624,47 +8676,71 @@ function EnhancedLiveClassesPage({ subs, pays }) {
     }
   });
 
-  const isSub = (s, p, subId) => { if (!subId) return true; return s?.some(x => x.subject_id === subId && x.status === 'active') || p?.some(x => x.subject_id === subId && x.status === 'approved'); };
-  const visible = classes.filter(c => viewMode === 'upcoming' ? c.status !== 'ended' : c.status === 'ended');
+  const h = React.createElement;
   const isPresenter = profile?.role === 'tutor' || profile?.role === 'admin';
-  const AI_CHARS = { ken: { name: 'Teacher Ken', avatar: '👨‍🏫', color: LC.gold }, msimbi: { name: "Mis M'simbi", avatar: '👩‍🏫', color: '#7c3aed' } };
+  const AI_CHARS = { ken: { name: 'Teacher Ken', avatar: '👨‍🏫' }, msimbi: { name: "Mis M'simbi", avatar: '👩‍🏫' } };
+  const startsAt = c => new Date(c.scheduled_date + 'T' + (c.scheduled_time || '00:00') + ':00');
+  const isLate = c => c.status === 'upcoming' && now - startsAt(c) > 15 * 60000;
+  const groupOf = c => c.status === 'live' ? 'live' : c.status === 'ended' || now - startsAt(c) > 86400000 ? 'past' : 'upcoming';
+  const count = v => classes.filter(c => groupOf(c) === v).length;
+  const words = find.trim().toLowerCase();
+  const visible = classes.filter(c => (viewMode === 'all' ? groupOf(c) !== 'past' : groupOf(c) === viewMode) && (!words || (c.title + ' ' + sn(c.subject_id)).toLowerCase().includes(words)))
+    .sort((a, b) => (b.status === 'live') - (a.status === 'live') || (viewMode === 'past' ? startsAt(b) - startsAt(a) : startsAt(a) - startsAt(b)));
+  const until = c => {
+    const m = Math.round((startsAt(c) - now) / 60000);
+    if (m > 1440) return 'In ' + Math.floor(m / 1440) + ' day(s)';
+    if (m > 60) return 'In ' + Math.floor(m / 60) + 'h ' + (m % 60) + 'm';
+    if (m > 0) return 'In ' + m + ' min';
+    return isLate(c) ? 'Not started' : 'Starting now';
+  };
+  const open = c => c.locked ? goTo({ page: 'pay', tutor_id: c.tutor_id, subject_id: c.subject_id }) : (isHumanRoom(c) ? setActiveClass(c) : setLobbyClass(c));
+  const stop = fn => e => { e.stopPropagation(); fn(); };
 
-  return React.createElement('div', { style: { padding: '0 0 80px' } },
-    React.createElement('div', { style: { display: 'flex', gap: 6, padding: '12px 14px', background: '#fff', borderBottom: '1px solid #e5e7eb', position: 'sticky', top: 0, zIndex: 10 } },
-      [['upcoming', 'Upcoming & Live'], ['past', 'Past Classes']].map(([v, label]) =>
-        React.createElement('button', { key: v, onClick: () => setViewMode(v), style: { flex: 1, padding: '8px 4px', borderRadius: 10, border: 'none', background: viewMode === v ? C.gd : '#f3f4f6', color: viewMode === v ? '#fff' : '#374151', fontWeight: viewMode === v ? 700 : 400, cursor: 'pointer', fontSize: 13 } }, label)
-      )
-    ),
-    visible.length === 0 && React.createElement('div', { style: { textAlign: 'center', padding: 40, color: C.gr } }, 'No ' + (viewMode === 'upcoming' ? 'upcoming' : 'past') + ' classes'),
-    visible.map(cls => {
-      const isLive = cls.status === 'live';
+  return h('div', { className: 'lc' },
+    h('style', null, LIVE_CSS),
+    h('div', { className: 'lc-hero' },
+      h('h2', null, 'Live Classroom'),
+      h('p', null, count('live') ? count('live') + ' class(es) on air now' : 'Learn face to face with your tutors in real time'),
+      h('input', { value: find, onChange: e => setFind(e.target.value), placeholder: 'Search topic or subject…' })),
+    h('div', { className: 'lc-tabs' }, [['all', 'All'], ['live', '🔴 Live'], ['upcoming', 'Coming up'], ['past', 'Past']].map(([v, label]) =>
+      h('button', { key: v, type: 'button', className: viewMode === v ? 'on' : '', onClick: () => setViewMode(v) }, label + (v === 'all' ? '' : ' (' + count(v) + ')')))),
+    visible.length === 0 && h('div', { className: 'lc-empty' }, h('div', null, '🎥'), h('b', null, 'No classes here yet'), h('span', null, isPresenter ? 'Schedule one from your menu.' : 'New classes appear here as soon as a tutor schedules them.')),
+    h('div', { className: 'lc-grid' }, visible.map(cls => {
+      const isLive = cls.status === 'live', past = groupOf(cls) === 'past';
       const ch = cls.presenter_type === 'ai' ? (AI_CHARS[cls.ai_character] || AI_CHARS.ken) : null;
-      const canJoin = isLive && !cls.locked;
-      const canAccess = !cls.locked;
+      const subject = SUBJECTS.find(x => x.id === Number(cls.subject_id));
       const isOwner = profile?.role === 'admin' || String(cls.tutor_id) === String(profile?._id);
-      return React.createElement('div', { key: cls._id, onClick: () => canAccess ? (isHumanRoom(cls) ? setActiveClass(cls) : setLobbyClass(cls)) : window.dispatchEvent(new CustomEvent('goto-subscribe', { detail: { tutor_id: cls.tutor_id, subject_id: cls.subject_id } })), style: { margin: '10px 12px', background: '#fff', borderRadius: 16, boxShadow: '0 2px 12px rgba(0,0,0,0.08)', overflow: 'hidden', cursor: 'pointer', border: isLive ? '2px solid ' + C.d : '1px solid #e5e7eb' } },
-        React.createElement('div', { style: { padding: '14px 16px' } },
-          React.createElement('div', { style: { display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 8 } },
-            React.createElement('div', { style: { width: 42, height: 42, borderRadius: 12, background: ch ? 'linear-gradient(135deg,' + LC.gold + ',#f0b429)' : 'linear-gradient(135deg,' + C.gd + ',' + C.g + ')', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: '#000', flexShrink: 0 } }, ch ? ch.avatar : 'LIVE'),
-            React.createElement('div', { style: { flex: 1, minWidth: 0 } },
-              React.createElement('div', { style: { fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, cls.title),
-              React.createElement('div', { style: { fontSize: 12, color: C.gr } }, cls.scheduled_date + ' · ' + cls.scheduled_time + (ch ? ' · ' + ch.name : '') + (cls.delivery === 'audio' ? ' · 🎙️ Audio' : cls.delivery === 'meet' ? ' · 📹 Meet' : ''))
-            ),
-            React.createElement('div', { style: { background: isLive ? C.dl : cls.status === 'upcoming' ? '#dbeafe' : '#f3f4f6', color: isLive ? C.d : cls.status === 'upcoming' ? '#1d4ed8' : C.gr, borderRadius: 20, padding: '3px 10px', fontSize: 11, fontWeight: 600, flexShrink: 0 } }, isLive ? 'LIVE' : cls.status === 'upcoming' ? 'Soon' : 'Ended')
-          ),
-          React.createElement('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-            canJoin && React.createElement('button', { onClick: e => { e.stopPropagation(); setActiveClass(cls); }, style: { ...BT('p', true), fontSize: 13, flex: 1 } }, 'Join Class'),
-            !canAccess && React.createElement('div', { style: { fontSize: 12, color: '#ef4444', fontWeight: 600 } }, '🔒 Subscribe to access this class'),
-            isOwner && cls.status === 'upcoming' && React.createElement('button', { onClick: async e => { e.stopPropagation(); await apiFetch('PUT', '/live-classes/' + cls._id, { status: 'live' }, tok()); refetch(); }, style: { ...BT('d', true), fontSize: 12 } }, 'Start'),
-            isOwner && cls.status === 'live' && React.createElement('button', { onClick: e => { e.stopPropagation(); setActiveClass(cls); }, style: { ...BT('p', true), fontSize: 12 } }, 'Open'),
-            cls.meet_link && cls.presenter_type === 'human' && React.createElement('a', { href: cls.meet_link, target: '_blank', rel: 'noreferrer', onClick: e => e.stopPropagation(), style: { ...BT('gh', true), textDecoration: 'none', fontSize: 12 } }, 'Video Call'),
-            cls.recording_url && React.createElement('a', { href: cls.recording_url, target: '_blank', rel: 'noreferrer', onClick: e => e.stopPropagation(), style: { ...BT('gh', true), textDecoration: 'none', fontSize: 12 } }, 'Recording')
-          )
-        )
-      );
-    })
-  );
+      return h('div', { key: cls._id, className: 'lc-card' + (isLive ? ' live' : ''), onClick: () => open(cls) },
+        h('div', { className: 'lc-cover' + (past ? ' past' : '') },
+          h('span', { className: 'lc-icon' }, subject ? subject.i : '🎓'),
+          h('span', { className: 'lc-badge' + (isLive ? ' on' : '') }, isLive ? '● LIVE NOW' : cls.status === 'ended' ? 'Ended' : until(cls)),
+          cls.locked && h('span', { className: 'lc-lock' }, '🔒')),
+        h('div', { className: 'lc-body' },
+          h('div', { className: 'lc-subject' }, subject ? subject.n : 'General'),
+          h('h3', null, cls.title),
+          h('div', { className: 'lc-meta' }, '🗓 ' + startsAt(cls).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + ' · ' + cls.scheduled_time),
+          h('div', { className: 'lc-meta' }, (ch ? ch.avatar + ' ' + ch.name : '👤 Tutor class') + (cls.delivery === 'audio' ? ' · 🎙️ Audio' : cls.delivery === 'meet' ? ' · 📹 Meet' : '')),
+          h('div', { className: 'lc-actions' },
+            cls.locked ? h('button', { type: 'button', className: 'lc-main lock' }, '🔒 Pay this tutor to join')
+              : isLive ? h('button', { type: 'button', className: 'lc-main', onClick: stop(() => setActiveClass(cls)) }, isOwner ? 'Open classroom' : 'Join class')
+              : !past && h('button', { type: 'button', className: 'lc-main soft', onClick: stop(() => open(cls)) }, 'View class'),
+            isOwner && cls.status === 'upcoming' && h('button', { type: 'button', className: 'lc-main', onClick: stop(async () => { await apiFetch('PUT', '/live-classes/' + cls._id, { status: 'live' }, tok()); refetch(); }) }, '▶ Start'),
+            cls.meet_link && cls.presenter_type === 'human' && !cls.locked && h('a', { href: cls.meet_link, target: '_blank', rel: 'noreferrer', onClick: e => e.stopPropagation() }, '📹 Video call'),
+            cls.recording_url && !cls.locked && h('a', { href: cls.recording_url, target: '_blank', rel: 'noreferrer', onClick: e => e.stopPropagation() }, '⏺ Recording'),
+            h('button', { type: 'button', className: 'lc-link', onClick: stop(() => copyPaid('/?class=' + cls._id, add)) }, '🔗 Copy link'))));
+    })));
 }
+
+const LIVE_CSS = `.lc{padding-bottom:80px}.lc-hero{background:linear-gradient(135deg,#04371f,#0b7a47);color:#fff;border-radius:18px;padding:18px}
+.lc-hero h2{margin:0;font-size:22px;color:#fff}.lc-hero p{margin:4px 0 12px;font-size:13px;opacity:.85}.lc-hero input{width:100%;box-sizing:border-box;border:0;border-radius:12px;padding:11px 14px;font-size:15px}
+.lc-tabs{display:flex;gap:6px;overflow-x:auto;padding:12px 0}.lc-tabs button{flex:0 0 auto;border:1px solid #d5e0da;background:#fff;border-radius:20px;padding:8px 14px;font-size:13px;cursor:pointer}.lc-tabs button.on{background:#064d2c;color:#fff;border-color:#064d2c}
+.lc-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}.lc-card{background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 4px 18px rgba(6,77,44,.1);cursor:pointer}.lc-card.live{box-shadow:0 0 0 2px #dc2626,0 6px 22px rgba(220,38,38,.18)}
+.lc-cover{position:relative;height:92px;background:linear-gradient(120deg,#0b5d37,#19a463);display:flex;align-items:center;justify-content:center}.lc-cover.past{filter:grayscale(.8)}.lc-icon{font-size:44px}
+.lc-badge{position:absolute;top:10px;left:10px;background:#fff;color:#064d2c;border-radius:20px;padding:4px 10px;font-size:11px;font-weight:700}.lc-badge.on{background:#dc2626;color:#fff;animation:lcp 1.4s infinite}@keyframes lcp{50%{opacity:.6}}.lc-lock{position:absolute;top:10px;right:10px}
+.lc-body{padding:12px 14px 14px}.lc-subject{font-size:11px;font-weight:700;color:#0b7a47;text-transform:uppercase}.lc-body h3{margin:3px 0 6px;font-size:17px;color:#10231a}.lc-meta{font-size:12px;color:#5b6f64;margin-bottom:3px}
+.lc-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.lc-actions button,.lc-actions a{border:0;border-radius:10px;padding:9px 12px;font-size:13px;font-weight:600;cursor:pointer;background:#eef3f0;color:#10231a;text-decoration:none}
+.lc-actions .lc-main{flex:1 1 100%;background:#064d2c;color:#fff;padding:11px}.lc-actions .lc-main.lock{background:#fef2f2;color:#b91c1c}.lc-actions .lc-main.soft{background:#dcfce7;color:#064d2c}
+.lc-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:44px 20px;text-align:center;color:#5b6f64}.lc-empty div{font-size:44px}`;
 
 function StudentProgress(){
   const [data,setData]=useState(null);
@@ -8745,12 +8821,7 @@ function StudentApp() {
     profile
   } = useAuth();
   const [an, setAn] = useState('home');
-  useEffect(() => {
-    const g = e => { window.__subTutor = e.detail && e.detail.tutor_id; window.__subSubject = e.detail && e.detail.subject_id; setAn(e.detail && e.detail.page ? e.detail.page : 'pay'); };
-    if (new URLSearchParams(window.location.search).get('class')) setAn('live');
-    window.addEventListener('goto-subscribe', g);
-    return () => window.removeEventListener('goto-subscribe', g);
-  }, []);
+  useGoto(setAn);
   const {
     data: subs
   } = useApiData('/subscriptions/mine', [profile?._id]);
@@ -8762,6 +8833,10 @@ function StudentApp() {
     id: 'home',
     icon: '🏠',
     label: 'Dashboard'
+  }, {
+    id: 'feed',
+    icon: '📰',
+    label: 'Feed'
   }, {
     id: 'live',
     icon: '🎥',
@@ -8823,7 +8898,8 @@ function StudentApp() {
       pays: pays
     }),
     chat: /*#__PURE__*/React.createElement(ChatPage, null),
-    questions: /*#__PURE__*/React.createElement(QuestionsPage, null),
+    questions: React.createElement(ExamFrame, { key: 'ask', page: 'ask', label: 'Explain it', Classic: QuestionsPage, classicLabel: '💬 Ask a teacher' }),
+    feed: React.createElement(ExamFrame, { key: 'feed', page: 'feed' }),
     subjects: /*#__PURE__*/React.createElement(SubjectsPage, {
       subs: subs,
       pays: pays
@@ -8837,7 +8913,7 @@ function StudentApp() {
       subs: subs,
       pays: pays
     } }),
-    study: React.createElement(ExamFrame, { key: 'study', page: 'student', tab: 'study' }),
+    study: React.createElement(ExamFrame, { key: 'study', page: 'study', label: 'Study tools' }),
     progress: /*#__PURE__*/React.createElement(StudentProgress, null),
     pay: /*#__PURE__*/React.createElement(SubscribePage, null),
     anns: /*#__PURE__*/React.createElement(AnnouncementsPage, null),
@@ -9265,13 +9341,57 @@ function TrialGate({ role, children }) {
 }
 
 // Tests, assignments and study tools made with AI open inside the app
-function ExamFrame({ page, kind, tab, label, Classic, classicProps }) {
+// Where the app should go: used by the embedded pages, locked content and shared links
+const goTo = detail => window.dispatchEvent(new CustomEvent('goto-subscribe', { detail }));
+function useGoto(setAn) {
+  useEffect(() => {
+    const g = e => { const d = e.detail || {}; window.__subTutor = d.tutor_id || null; window.__subSubject = d.subject_id || null; setAn(d.page || 'pay'); };
+    window.addEventListener('goto-subscribe', g);
+    const q = new URLSearchParams(window.location.search);
+    if (!window.__deepDone) {
+      window.__deepDone = true;
+      if (q.get('class')) setAn('live');
+      if (q.get('material')) { window.__open = { page: 'library', id: q.get('material') }; setAn('materials'); }
+      if (q.get('post')) { window.__open = { page: 'feed', id: q.get('post') }; setAn('feed'); }
+    }
+    return () => window.removeEventListener('goto-subscribe', g);
+  }, []);
+}
+
+// Links can be copied by paid accounts only
+async function copyPaid(path, add) {
+  try {
+    const r = await apiFetch('GET', '/learn/paid', null, tok());
+    if (!r.paid) { add({ title: '🔒 Pay to copy links', body: 'Subscribe (or pay your membership) first.', icon: '🔗', type: 'w' }); return; }
+    const link = window.location.origin + path;
+    try { await navigator.clipboard.writeText(link); add({ title: '✅ Link copied', body: link, icon: '🔗', type: 'i' }); }
+    catch (e) { window.prompt('Copy this link', link); }
+  } catch (e) { add({ title: 'Could not copy', body: e.message, icon: '❌', type: 'd' }); }
+}
+
+function ExamFrame({ page, kind, tab, label, Classic, classicProps, classicLabel }) {
   const [old, setOld] = useState(false);
-  const src = BACKEND + '/exam/' + page + '#' + new URLSearchParams({ t: tok() || '', s: JSON.stringify(SUBJECTS.map(s => ({ id: s.id, n: s.n }))), kind: kind || '', tab: tab || '' });
+  const [startTab] = useState(() => { if (page !== 'feed') return tab; const t = window.__feedTab || tab; window.__feedTab = null; return t; });
+  const [open] = useState(() => { const o = window.__open; if (!o || o.page !== page) return ''; window.__open = null; return o.id; });
+  const frame = useRef(null);
+  useEffect(() => {
+    const got = e => {
+      if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== new URL(BACKEND, window.location.href).origin) return;
+      const m = e.data || {};
+      if (m.kx === 'subscribe') goTo({ page: 'pay', tutor_id: m.tutor_id, subject_id: m.subject_id });
+      else if (m.kx === 'membership') goTo({ page: 'membership' });
+      else if (m.kx === 'material') { window.__open = { page: 'library', id: m.id }; goTo({ page: 'materials' }); }
+      else if (m.kx === 'account') goTo({ page: 'profile' });
+      else if (m.kx === 'tokens' && Classic) setOld(true);
+    };
+    window.addEventListener('message', got);
+    return () => window.removeEventListener('message', got);
+  }, []);
+  const src = BACKEND + '/exam/' + page + '#' + new URLSearchParams({ t: tok() || '', s: JSON.stringify(SUBJECTS.map(s => ({ id: s.id, n: s.n }))), kind: kind || '', tab: startTab || '', app: window.location.origin, open: open || '' });
   return React.createElement('div', null,
     Classic && React.createElement('div', { style: { display: 'flex', gap: 8, marginBottom: 10 } },
-      [[false, '✨ ' + label], [true, 'Old version']].map(([v, t]) => React.createElement('button', { key: t, type: 'button', style: BT(old === v ? 'p' : 'gh', true), onClick: () => setOld(v) }, t))),
-    old ? React.createElement(Classic, classicProps) : React.createElement('iframe', { src, title: label || 'Study tools', allow: 'fullscreen', allowFullScreen: true, style: { width: '100%', height: 'calc(100vh - 190px)', minHeight: 480, border: 0, borderRadius: 12 } }));
+      [[false, '✨ ' + label], [true, classicLabel || 'Old version']].map(([v, t]) => React.createElement('button', { key: t, type: 'button', style: BT(old === v ? 'p' : 'gh', true), onClick: () => setOld(v) }, t))),
+    old ? React.createElement(Classic, classicProps) : React.createElement('iframe', { ref: frame, src, title: label || 'Study tools', allow: 'fullscreen; clipboard-write', allowFullScreen: true, style: { width: '100%', height: 'calc(100vh - 190px)', minHeight: 480, border: 0, borderRadius: 12 } }));
 }
 
 function TutorLibrary() {
@@ -10496,6 +10616,7 @@ function TutorApp() {
     data: mats
   } = useApiData('/materials');
   const mine = live.filter(c => c.tutor_id === profile?._id);
+  useGoto(setAn);
   const [activeClass, setActiveClass] = useState(null);
   const nav = [{
     id: 'home',
@@ -10537,6 +10658,10 @@ function TutorApp() {
     id: 'live',
     icon: '📺',
     label: 'My Classes'
+  }, {
+    id: 'feed',
+    icon: '📰',
+    label: 'Feed'
   }, {
     id: 'chat',
     icon: '💬',
@@ -10784,6 +10909,7 @@ function TutorApp() {
       subs: [],
       pays: []
     }),
+    feed: React.createElement(ExamFrame, { key: 'feed', page: 'feed' }),
     chat: /*#__PURE__*/React.createElement(ChatPage, null),
     anns: /*#__PURE__*/React.createElement(AnnouncementsPage, null),
     profile: /*#__PURE__*/React.createElement(ProfilePage, null)
@@ -10800,6 +10926,8 @@ function AdminApp() {
     add
   } = useToast();
   const { socket } = useAuth();
+
+  useGoto(setAn);
 
   // Join admin room for real-time notifications
   useEffect(() => {
@@ -10852,6 +10980,10 @@ function AdminApp() {
     id: 'tfees',
     icon: '💰',
     label: 'Tutor Fees'
+  }, {
+    id: 'feed',
+    icon: '📰',
+    label: 'Feed review'
   }, {
     id: 'users',
     icon: '👥',
@@ -11601,6 +11733,7 @@ function AdminApp() {
     payments: /*#__PURE__*/React.createElement(Payments, null),
     ai_payments: /*#__PURE__*/React.createElement(AIPayments, null),
     tfees: React.createElement(AdminTutorFees, null),
+    feed: React.createElement(ExamFrame, { key: 'feedadmin', page: 'feed', tab: 'review' }),
     users: /*#__PURE__*/React.createElement(Users, null),
     applications: React.createElement(ExamFrame, { key: 'applications', page: 'applications' }),
     materials: React.createElement(ExamFrame, { key: 'library', page: 'library' }),

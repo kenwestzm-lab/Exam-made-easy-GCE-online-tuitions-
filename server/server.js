@@ -44,6 +44,7 @@ app.use(express.urlencoded({ extended: true, limit: '12mb' }));
   app.use('/api/firebase-auth', rate(15 * 60 * 1000, 30, { skipSuccessfulRequests: true }));
   app.use('/api/ai', rate(60 * 1000, 150));
   app.post('/api/tutor-apply', rate(60 * 60 * 1000, 40));
+  app.post(['/api/learn/explain', '/api/learn/study', '/api/learn/mark', '/api/feed'], rate(60 * 1000, 120));
 }
 
 // ── Health check ──────────────────────────────────────
@@ -69,6 +70,8 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/firebase-auth', require('./routes/firebase_auth'));
 app.use('/api/users', require('./routes/users'));
 app.use('/api/tutor-apply', require('./routes/tutor_apply'));
+app.use('/api/learn', require('./routes/learn'));
+app.use('/api/feed', require('./routes/feed'));
 app.use('/api/subscriptions', require('./routes/subscriptions'));
 app.use('/api/tutor-pay', require('./routes/tutor_payments'));
 app.use('/api/materials', require('./routes/materials'));

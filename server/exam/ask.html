@@ -1,0 +1,64 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<link rel="stylesheet" href="/exam/ui.css">
+<title>Ken Excel Academy — Explain it</title></head><body><main>
+<div class="hero"><h1>👨🏿‍🏫 Ask Teacher Ken</h1><p>Type a question, or send a photo or PDF. You get an explanation with cards, diagrams and pictures.</p></div>
+<div class="card">
+  <select id="subject"><option value="">Any subject</option></select>
+  <textarea id="q" placeholder="What would you like to understand?"></textarea>
+  <label class="btn alt">📷 Photo<input id="cam" type="file" accept="image/*" hidden></label>
+  <label class="btn alt">📄 PDF<input id="pdf" type="file" accept="application/pdf" hidden></label>
+  <div id="picked" class="muted"></div><input id="page" type="number" min="1" placeholder="PDF page number (leave empty for the first pages)" hidden>
+  <button class="wide" id="go">✨ Explain it</button>
+  <div id="err" class="err"></div>
+</div>
+<div id="out"></div></main>
+<script src="/exam/common.js"></script><script src="/exam/visual.js"></script>
+<script>
+const $ = id => document.getElementById(id), out = $('out');
+for (const s of boot.subjects) { const o = el('option', '', s.n); o.value = s.n; $('subject').append(o); }
+let file = null;
+const choose = e => { file = e.target.files[0] || null; $('picked').textContent = file ? '📎 ' + file.name : ''; $('page').hidden = !file || file.type !== 'application/pdf'; };
+$('cam').onchange = choose; $('pdf').onchange = choose;
+function show(d) {
+  out.textContent = '';
+  const add = n => out.append(n);
+  const listen = btn('🔊 Listen', () => { if (speechSynthesis.speaking) return speechSynthesis.cancel(); say([d.title, d.answer, ...d.cards.map(c => c.title + '. ' + c.text), ...d.steps].join('. ')); }, 'alt');
+  add(box('card', el('h2', '', d.title), el('p', '', d.answer), window.speechSynthesis && listen));
+  if (d.seen) { const det = el('details', 'card'); det.append(el('summary', '', '👀 What I read in your picture (check it is right)'), el('p', '', d.seen)); add(det); }
+  for (const c of d.cards) add(box('card', el('div', 'icon', c.icon || '💡'), el('h3', '', c.title), el('p', '', c.text)));
+  if (d.steps.length) add(box('card', el('h2', '', '🪜 Step by step'), ...d.steps.map((s, i) => el('p', '', (i + 1) + '. ' + s))));
+  if (d.diagram) add(diagram(d.diagram));
+  if (d.pictures.length) {
+    const pics = box('pics');
+    for (const p of d.pictures) { const f = el('figure'), i = el('img'), a = el('a', 'muted', p.title + ' (Wikipedia)'); i.src = p.src; i.alt = p.title; i.onerror = () => f.remove(); a.href = p.url; a.target = '_blank'; a.rel = 'noopener'; f.append(i, a); pics.append(f); }
+    add(box('card', el('h2', '', '🖼️ Pictures'), pics));
+  }
+  if (d.example) add(box('card', el('h2', '', '🇿🇲 Everyday example'), el('p', '', d.example)));
+  if (d.check.length) { add(el('h2', '', '✅ Check yourself')); quizCards(d.check).forEach(add); }
+  if (d.materials.length || d.links.length) {
+    const c = box('card', el('h2', '', '📚 Learn more'));
+    for (const m of d.materials) c.append(btn('📕 ' + m.title + ' · page ' + m.page, () => toApp({ kx: 'material', id: m.id }), 'pick'));
+    for (const l of d.links) { const a = el('a', 'btn alt', '🌍 ' + l.title); a.href = l.url; a.target = '_blank'; a.rel = 'noopener'; c.append(a); }
+    add(c);
+  }
+  add(el('p', 'muted', 'AI can make mistakes. Check important answers with your tutor or textbook.'));
+  drawMath(out);
+  out.scrollIntoView({ behavior: 'smooth' });
+}
+$('go').onclick = async () => {
+  $('err').textContent = ''; $('go').disabled = true;
+  out.textContent = ''; out.append(el('div', 'card busy', 'Reading, checking your school notes and preparing the explanation…'));
+  try {
+    const read = await readFile(file, Number($('page').value) || 0);
+    const d = await api('/api/learn/explain', 'POST', { ...read, question: $('q').value, subject: $('subject').value });
+    show(d);
+  } catch (e) {
+    out.textContent = ''; $('err').textContent = e.message;
+    if (/study tokens/i.test(e.message)) $('err').append(btn('⭐ Buy tokens', () => toApp({ kx: 'tokens' })));
+  }
+  $('go').disabled = false;
+};
+</script></body></html>

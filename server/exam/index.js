@@ -131,6 +131,8 @@ module.exports = function mountExam(app, opts = {}) {
   });
   const page = f => (req, res) => res.sendFile(path.join(__dirname, f));
   r.get('/apply', page('apply.html'));
+  for (const f of ['ask', 'study', 'feed']) r.get('/' + f, page(f + '.html'));
+  for (const f of ['ui.css', 'visual.js']) r.get('/' + f, page(f));
   r.get('/applications', page('applications.html'));
   r.get('/new', page('builder.html'));
   r.get('/student', page('student.html'));

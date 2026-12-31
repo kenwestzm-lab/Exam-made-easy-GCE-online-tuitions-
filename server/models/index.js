@@ -31,6 +31,21 @@ const TutorAppSchema = new Schema({
   note: String, submitted_at: Date, reviewed_at: Date,
 }, { timestamps: true });
 
+// EDUCATION FEED: nothing is public until the admin approves it
+const PostSchema = new Schema({
+  author_id: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+  text: String, media_url: String, media_type: String, media_id: String,
+  status: { type: String, default: 'pending', index: true }, note: String,
+}, { timestamps: true });
+const PostCommentSchema = new Schema({
+  post_id: { type: Schema.Types.ObjectId, index: true }, author_id: { type: Schema.Types.ObjectId, ref: 'User' },
+  text: String, status: { type: String, default: 'pending', index: true },
+}, { timestamps: true });
+const PostLikeSchema = new Schema({ post_id: { type: Schema.Types.ObjectId, index: true }, user_id: Schema.Types.ObjectId });
+const PostReportSchema = new Schema({ post_id: Schema.Types.ObjectId, user_id: Schema.Types.ObjectId }, { timestamps: true });
+// What a person chooses to show on their profile
+const ProfileSchema = new Schema({ user_id: { type: Schema.Types.ObjectId, unique: true }, about: String, school: String, town: String, show: [String] });
+
 // SUBSCRIPTION
 const SubSchema = new Schema({
   student_id: { type: Schema.Types.ObjectId, ref: 'User' },
@@ -195,6 +210,11 @@ LiveSchema.pre(['findOneAndUpdate', 'updateOne', 'updateMany'], function () {
 });
 
 module.exports = {
+  Post: mongoose.model('Post', PostSchema),
+  PostComment: mongoose.model('PostComment', PostCommentSchema),
+  PostLike: mongoose.model('PostLike', PostLikeSchema),
+  PostReport: mongoose.model('PostReport', PostReportSchema),
+  Profile: mongoose.model('Profile', ProfileSchema),
   TutorApplication: mongoose.model('TutorApplication', TutorAppSchema),
   User: mongoose.model('User', UserSchema),
   Subscription: mongoose.model('Subscription', SubSchema),

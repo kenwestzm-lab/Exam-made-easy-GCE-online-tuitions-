@@ -1,0 +1,192 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<link rel="stylesheet" href="/exam/ui.css">
+<title>Ken Excel Academy — Feed</title>
+<style>#tabs{position:sticky;top:0;z-index:3;background:#eef3f0;padding:8px 10px 0;max-width:640px;margin:0 auto}
+.who{display:flex;gap:10px;align-items:center}.who button{background:none;color:inherit;padding:0;margin:0;text-align:left;display:block}
+.face{width:44px;height:44px;border-radius:50%;background:#064d2c;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;flex:0 0 auto;overflow:hidden}.face img{width:100%;height:100%;object-fit:cover}
+.face.big{width:96px;height:96px;font-size:38px;margin:-52px auto 6px;border:4px solid #fff}
+.media{display:block;width:100%;max-height:70vh;object-fit:contain;background:#000;border-radius:12px;margin-top:8px}
+.acts{display:flex;border-top:1px solid #e5ece8;margin-top:10px;padding-top:6px;gap:2px}.acts button{flex:1;background:none;color:#47584f;margin:0;padding:9px 2px;font-size:13px}.acts button.liked{color:#0a7a47;background:#e8f6ee}
+.comment{background:#f1f5f3;border-radius:14px;padding:8px 12px;margin:6px 0}.comment b{font-size:13px}.comment button{background:none;color:#b91c1c;padding:0 4px;margin:0;font-size:12px}
+.tag{display:inline-block;border-radius:20px;background:#fde68a;padding:2px 9px;font-size:12px}
+.cover{height:110px;border-radius:18px 18px 0 0;background:linear-gradient(135deg,#043b22,#0a7a47,#c9930a);margin:-16px -16px 0}
+#reels{position:fixed;inset:0;background:#000;overflow-y:auto;scroll-snap-type:y mandatory;z-index:5}
+.reel{height:100%;scroll-snap-align:start;position:relative;display:flex;align-items:center}.reel video{width:100%;height:100%;object-fit:contain}
+.reel .info{position:absolute;left:12px;right:12px;bottom:70px;color:#fff;text-shadow:0 1px 4px #000;pointer-events:none}
+.reel .info button{pointer-events:auto}#close{position:fixed;top:10px;left:10px;z-index:6}</style></head>
+<body><div id="tabs" class="chips"></div><main id="view"></main>
+<script src="/exam/common.js"></script><script src="/exam/visual.js"></script>
+<script>
+const view = document.getElementById('view'), tabs = document.getElementById('tabs');
+let me = null, tab = 'home', turn = 0, watcher = null, shown = '';
+const face = (u, big) => { const f = box('face' + (big ? ' big' : '')); if (u.photo) { const i = el('img'); i.src = u.photo; i.alt = ''; i.onerror = () => { f.textContent = (u.name || '?')[0]; }; f.append(i); } else f.textContent = (u.name || '?')[0]; return f; };
+const when = d => { const m = (Date.now() - new Date(d)) / 60000; return m < 1 ? 'now' : m < 60 ? Math.floor(m) + 'm' : m < 1440 ? Math.floor(m / 60) + 'h' : new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+const fail = (node, e) => { node.textContent = e.message; node.className = 'err'; };
+function nav() {
+  tabs.textContent = '';
+  const items = [['home', '🏠 Feed'], ['reels', '🎬 Reels'], ['me', '👤 My profile']];
+  if (me.role === 'admin') items.push(['review', '🛡️ Review']);
+  for (const [k, t] of items) tabs.append(btn(t, () => go(k), k === tab ? 'on' : ''));
+}
+function go(k) { shown = ''; tab = k; turn++; if (watcher) watcher.disconnect(); view.textContent = ''; nav(); ({ home, reels, me: () => profile('me'), review })[k](); }
+
+function post(p, reviewing) {
+  const card = box('card');
+  const head = box('who', face(p.author), box('', btn('', () => profile(p.author._id)), el('small', '', (p.author.role === 'tutor' ? '✔ Tutor · ' : p.author.role === 'admin' ? '✔ School · ' : '') + when(p.createdAt))));
+  head.lastChild.firstChild.append(el('b', '', p.author.name));
+  card.append(head);
+  if (p.status !== 'approved') card.append(el('span', 'tag', p.status === 'pending' ? '⏳ Waiting for admin approval' : '✖ Not approved' + (p.note ? ': ' + p.note : '')));
+  if (p.text) { const t = el('p', '', p.text); card.append(t); drawMath(t); }
+  if (p.media_type === 'image') { const i = el('img', 'media'); i.src = p.media_url; i.loading = 'lazy'; i.alt = ''; card.append(i); }
+  if (p.media_type === 'video') { const v = el('video', 'media'); v.src = p.media_url; v.controls = true; v.preload = 'metadata'; v.playsInline = true; card.append(v); }
+  const msg = el('div', 'muted'), comments = box('');
+  const del = () => { const b = btn('🗑 Delete', async () => { if (!sure(b, 'Tap again')) return; try { await api('/api/feed/' + p._id, 'DELETE'); card.remove(); } catch (e) { fail(msg, e); } }); return b; };
+  if (p.status === 'approved') {
+    const acts = box('acts');
+    const like = btn('', async () => { try { const r = await api('/api/feed/' + p._id + '/like', 'POST', {}); p.liked = r.liked; p.likes = r.likes; paint(); } catch (e) { fail(msg, e); } });
+    const paint = () => { like.textContent = '👍 ' + (p.likes || 'Like'); like.className = p.liked ? 'liked' : ''; };
+    paint();
+    const write = box(''); write.hidden = true; comments.hidden = true;
+    const input = el('input'); input.placeholder = 'Write a comment…'; input.maxLength = 500;
+    write.append(input, btn('Send', async () => { try { const r = await api('/api/feed/' + p._id + '/comment', 'POST', { text: input.value }); msg.textContent = r.status === 'pending' ? 'Comment sent. It shows after the admin approves it.' : 'Comment added.'; input.value = ''; } catch (e) { fail(msg, e); } }));
+    const link = btn('🔗 Link', () => copyLink('/?post=' + p._id, link));
+    acts.append(like, btn('💬 ' + (p.comments.length || ''), () => { write.hidden = comments.hidden = !write.hidden; }), link);
+    if (!p.mine) acts.append(btn('⚑ Report', async e => { try { await api('/api/feed/' + p._id + '/report', 'POST', {}); msg.textContent = 'Thank you. The admin will check this post.'; } catch (x) { fail(msg, x); } }));
+    if (p.canDelete) acts.append(del());
+    card.append(acts, comments, write);
+  } else if (p.canDelete) card.append(del());
+  for (const c of p.comments) {
+    const row = box('comment', el('b', '', c.author.name), el('div', '', c.text), c.status === 'pending' && el('span', 'tag', 'Waiting for approval'));
+    const act = async (path, method, body) => { try { await api(path, method, body); row.remove(); } catch (e) { fail(msg, e); } };
+    if (c.canDelete) { const b = btn('Delete', () => sure(b, 'Tap again') && act('/api/feed/comment/' + c._id, 'DELETE')); row.append(b); }
+    if (reviewing && c.status === 'pending') { comments.hidden = false; row.append(btn('✅ Approve comment', () => act('/api/feed/review/comment/' + c._id, 'PUT', { decision: 'approve' }))); }
+    comments.append(row);
+  }
+  card.append(msg);
+  return card;
+}
+
+// Loads more as you scroll down
+function stream(query, target) {
+  const mine = turn, list = box(''), more = el('div', 'muted', 'Loading…');
+  target.append(list, more);
+  let before = '', busy = false, done = false, count = 0;
+  const load = async () => {
+    if (busy || done) return; busy = true;
+    try {
+      const d = await api('/api/feed?' + new URLSearchParams({ ...query, ...(before ? { before } : {}) }));
+      if (mine !== turn) return;
+      d.forEach(p => p._id !== shown && list.append(post(p))); count += d.length;
+      done = d.length < 10; if (d.length) before = d[d.length - 1].createdAt;
+      more.textContent = done ? (count ? 'You have seen everything 🎉' : 'No posts yet. Be the first to share something you learnt!') : '';
+    } catch (e) { fail(more, e); done = true; }
+    busy = false;
+    if (!done && more.getBoundingClientRect().top < innerHeight + 300) load();
+  };
+  watcher = new IntersectionObserver(es => es[0].isIntersecting && load(), { rootMargin: '300px' });
+  watcher.observe(more); load();
+}
+
+function composer() {
+  const text = el('textarea'); text.placeholder = 'Share what you learnt today, ' + me.name.split(' ')[0] + '…'; text.maxLength = 2000;
+  const pick = el('input'); pick.type = 'file'; pick.accept = 'image/jpeg,image/png,image/webp,video/mp4,video/webm'; pick.hidden = true;
+  const chosen = el('div', 'muted'), msg = el('div', 'muted');
+  pick.onchange = () => chosen.textContent = pick.files[0] ? '📎 ' + pick.files[0].name : '';
+  const label = el('label', 'btn alt', '🖼️ Photo / Video'); label.append(pick);
+  const send = btn('Post', async () => {
+    send.disabled = true; send.textContent = 'Posting…'; msg.className = 'muted'; msg.textContent = '';
+    const data = new FormData(); data.append('text', text.value); if (pick.files[0]) data.append('media', pick.files[0]);
+    try {
+      const r = await fetch('/api/feed', { method: 'POST', body: data, headers: { Authorization: 'Bearer ' + boot.token } });
+      const d = await r.json().catch(() => ({ error: 'Server error ' + r.status }));
+      if (!r.ok) throw new Error(d.error);
+      text.value = ''; pick.value = ''; chosen.textContent = '';
+      msg.textContent = d.status === 'pending' ? '✅ Sent. Everyone sees it after the admin approves it.' : '✅ Posted.';
+    } catch (e) { fail(msg, e); }
+    send.disabled = false; send.textContent = 'Post';
+  });
+  return box('card', box('who', face(me), el('b', '', me.name)), text, label, send, chosen, msg);
+}
+async function home() {
+  if (boot.open) { const d = await api('/api/feed?post=' + encodeURIComponent(boot.open)).catch(() => []); boot.open = ''; if (d[0]) view.append(el('h2', '', 'Shared post'), post(d[0])); shown = d[0]._id; }
+  view.append(composer()); stream({}, view);
+}
+
+async function reels() {
+  const mine = turn;
+  const wrap = box(''); wrap.id = 'reels';
+  const close = btn('← Feed', () => go('home'), 'alt'); close.id = 'close';
+  view.append(wrap, close);
+  try {
+    const d = await api('/api/feed?reels=1');
+    if (mine !== turn) return;
+    if (!d.length) wrap.append(box('reel', box('info', el('b', '', 'No videos yet. Post a short lesson!'))));
+    watcher = new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? e.target.play().catch(() => {}) : e.target.pause()), { threshold: 0.6 });
+    for (const p of d) {
+      const v = el('video'); v.src = p.media_url; v.loop = true; v.muted = true; v.playsInline = true; v.preload = 'metadata'; v.onclick = () => { v.muted = !v.muted; };
+      const like = btn('👍 ' + (p.likes || ''), async () => { const r = await api('/api/feed/' + p._id + '/like', 'POST', {}); like.textContent = '👍 ' + (r.likes || ''); }, 'alt');
+      wrap.append(box('reel', v, box('info', el('b', '', p.author.name), el('p', '', p.text), el('small', '', 'Tap the video for sound'), box('', like))));
+      watcher.observe(v);
+    }
+  } catch (e) { wrap.append(box('reel', box('info', el('b', '', e.message)))); }
+}
+
+const LABEL = { phone: '📱 Phone', email: '📧 Email', grade: '🏫 Grade', province: '🗺️ Province', town: '📍 Town', school: '🎓 School' };
+async function profile(id) {
+  turn++; const mine = turn; if (watcher) watcher.disconnect(); view.textContent = ''; scrollTo(0, 0);
+  try {
+    const u = await api('/api/feed/profile/' + id);
+    if (mine !== turn) return;
+    const head = box('card', box('cover'), face(u, true), el('h2', '', u.name));
+    head.style.textAlign = 'center';
+    head.append(el('small', '', (u.role === 'tutor' ? 'Tutor' : u.role === 'admin' ? 'School admin' : 'Student') + ' · ' + u.posts + ' posts'));
+    if (u.about) head.append(el('p', '', u.about));
+    for (const [k, v] of Object.entries(u.details)) head.append(el('div', 'muted', LABEL[k] + ': ' + v + (u.mine && !u.show.includes(k) ? ' (only you)' : ' ')));
+    if (u.mine) head.append(btn('✏️ Edit profile and privacy', () => edit(u), 'alt'), btn('📷 Change photo', () => toApp({ kx: 'account' }), 'alt'));
+    view.append(head);
+    if (u.mine) view.append(composer());
+    stream({ author: u._id }, view);
+  } catch (e) { view.append(box('card', el('p', 'err', e.message))); }
+}
+function edit(u) {
+  turn++; if (watcher) watcher.disconnect(); view.textContent = '';
+  const field = (label, node, v) => { node.value = v || ''; return [el('small', '', label), node]; };
+  const about = el('textarea'), school = el('input'), town = el('input'), msg = el('div');
+  const checks = Object.entries(LABEL).map(([k, label]) => { const c = el('input'); c.type = 'checkbox'; c.checked = u.show.includes(k); c.style.width = 'auto'; const row = el('label'); row.style.display = 'block'; row.style.padding = '6px 0'; row.append(c, ' Show my ' + label.slice(label.indexOf(' ') + 1).toLowerCase()); return { k, c, row }; });
+  view.append(box('card', el('h2', '', 'Edit profile'), ...field('About me', about, u.about), ...field('School', school, u.school), ...field('Town', town, u.town)),
+    box('card', el('h2', '', '🔒 Privacy'), el('p', 'muted', 'Everything here is hidden from others unless you tick it.'), ...checks.map(x => x.row)),
+    box('card', btn('Save', async () => {
+      try { await api('/api/feed/profile', 'PUT', { about: about.value, school: school.value, town: town.value, show: checks.filter(x => x.c.checked).map(x => x.k) }); profile('me'); }
+      catch (e) { fail(msg, e); }
+    }, 'wide'), msg));
+}
+async function review() {
+  const mine = turn;
+  try {
+    const d = await api('/api/feed/review/queue');
+    if (mine !== turn) return;
+    if (!d.length) return view.append(box('card', el('p', '', 'Nothing waiting for you. 🎉')));
+    for (const p of d) {
+      const c = post(p, true);
+      if (p.status === 'pending' || p.reports) {
+        const note = el('input'); note.placeholder = 'Reason if you reject';
+        const msg = el('div');
+        const decide = async decision => { try { await api('/api/feed/review/post/' + p._id, 'PUT', { decision, note: note.value }); go('review'); } catch (e) { fail(msg, e); } };
+        if (p.reports) c.append(el('p', 'err', '⚑ Reported ' + p.reports + ' time(s)'));
+        c.append(note, btn('✅ Approve', () => decide('approve')), btn('✖ Reject', () => decide('reject'), 'no'), msg);
+      }
+      view.append(c);
+    }
+  } catch (e) { view.append(box('card', el('p', 'err', e.message))); }
+}
+(async () => {
+  try {
+    const u = await api('/api/auth/me');
+    me = { _id: u._id, name: u.name, role: u.role, photo: u.avatarUrl };
+    go(boot.tab === 'review' ? 'review' : boot.tab === 'me' ? 'me' : 'home');
+  } catch (e) { view.append(box('card', el('p', 'err', e.message))); }
+})();
+</script></body></html>

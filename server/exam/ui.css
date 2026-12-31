@@ -1,0 +1,25 @@
+*{box-sizing:border-box}body{margin:0;background:#eef3f0;font:15px/1.5 -apple-system,Roboto,"Segoe UI",sans-serif;color:#10231a;overflow-wrap:anywhere}
+main{max-width:640px;margin:0 auto;padding:10px}
+.card{background:#fff;border-radius:18px;padding:16px;margin:0 0 12px;box-shadow:0 2px 14px #064d2c12}
+.hero{background:linear-gradient(135deg,#043b22,#0a7a47);color:#fff;border-radius:20px;padding:18px;margin-bottom:12px;border-bottom:4px solid #c9930a}
+.hero h1{margin:0;font-size:20px}.hero p{margin:4px 0 0;opacity:.85;font-size:13px}
+h2{font-size:17px;margin:0 0 8px;color:#043b22}h3{font-size:15px;margin:0 0 4px}p{margin:6px 0;white-space:pre-wrap}small,.muted{color:#5b6f64;font-size:12px}
+input,select,textarea{width:100%;padding:12px;margin:4px 0;border:1.5px solid #cfdcd5;border-radius:12px;font:16px inherit;background:#fff;color:inherit}
+textarea{min-height:84px;resize:vertical}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:12px;padding:11px 15px;margin:4px 4px 0 0;background:#064d2c;color:#fff;font:600 14px inherit;text-decoration:none;cursor:pointer}
+button.alt,.btn.alt{background:#e3ece7;color:#10231a}button.no{background:#b91c1c}button.wide{width:100%;padding:14px;font-size:15px}button:disabled{opacity:.55}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}.chips button{flex:0 0 auto;margin:0;border-radius:20px;background:#fff;color:#064d2c;border:1.5px solid #cfdcd5}.chips button.on{background:#064d2c;color:#fff;border-color:#064d2c}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.tiles button{flex-direction:column;align-items:flex-start;margin:0;padding:14px;background:#fff;color:#10231a;border:2px solid #e1ebe5;text-align:left}
+.tiles button.on{border-color:#064d2c;background:#e8f6ee}.tiles b{font-size:24px}.tiles small{font-weight:400}
+.pick{display:flex;width:100%;justify-content:flex-start;text-align:left;background:#fff;color:#10231a;border:2px solid #e1ebe5;font-weight:400}
+.pick.on{border-color:#064d2c;background:#e8f6ee}.pick.good{border-color:#15803d;background:#dcfce7}.pick.bad{border-color:#b91c1c;background:#fee2e2}
+.busy{text-align:center;padding:26px}.busy:before{content:"";display:block;width:34px;height:34px;margin:0 auto 10px;border:3px solid #cfdcd5;border-top-color:#064d2c;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.err{color:#b91c1c;font-weight:600}img,video{max-width:100%}
+.pics{display:flex;gap:10px;overflow-x:auto}.pics figure{margin:0;flex:0 0 78%}.pics img{width:100%;height:180px;object-fit:contain;background:#f4f7f5;border-radius:12px}
+.icon{font-size:26px}
+.flow{display:flex;flex-direction:column;align-items:center;gap:0}.node{background:#e8f6ee;border:2px solid #0a7a47;border-radius:14px;padding:10px 14px;text-align:center;font-weight:600;max-width:100%}
+.arrow{color:#0a7a47;font-size:22px;line-height:1.2}.kids{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0 0}.kids span{background:#fff;border:1.5px solid #cfdcd5;border-radius:10px;padding:5px 9px;font-weight:400;font-size:13px}
+.tree>.branch{border-left:4px solid #0a7a47;margin:8px 0;padding:4px 0 4px 12px}.tree .kids{justify-content:flex-start}
+.flip{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:20px;cursor:pointer;border:2px solid #0a7a47}
+.flip.turned{background:#064d2c;color:#fff}.bar{height:8px;background:#dde7e1;border-radius:6px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:#0a7a47}

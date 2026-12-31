@@ -254,15 +254,12 @@ router.post('/chat', auth, async (req, res) => {
     
     let reply;
     if (image_base64) {
-      // Use Groq vision or describe image context
-      const imgPrompt = prompt + '\n\nA student has sent you an image with their question. Describe what you see and help them understand it as a teacher would.';
-      // Try Groq with image description fallback
-      try {
-        const groqReply = await callGroq(imgPrompt, message + ' [Student sent an image/photo of their question or problem]', history, 400);
-        reply = groqReply;
-      } catch(e) {
-        reply = await callAI(imgPrompt, message, history, 400);
-      }
+      // The photo itself goes to a model that can see it
+      const url = String(image_base64).startsWith('data:') ? String(image_base64) : 'data:image/jpeg;base64,' + image_base64;
+      const r = await require('../services/aiPool').ask({ image: url, prompt: prompt + '\n\nA student sent this picture with the message: ' + JSON.stringify(String(message || '')) +
+        '\nRead the picture carefully and explain exactly what is in it, step by step, like a teacher. If you cannot read part of it, say so instead of guessing. Reply with JSON only: {"reply":"your answer as plain text"}' });
+      reply = String(JSON.parse(r.text).reply || '').trim();
+      if (!reply) throw new Error('I could not read that picture. Please send a clearer photo.');
     } else {
       reply = await callSmart(prompt, message, history, 550);
     }

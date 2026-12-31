@@ -19,6 +19,7 @@ button,.btn{display:inline-block;padding:10px 14px;border:0;border-radius:10px;b
 <div class="tabs" id="tabs"></div><div id="list">Loading…</div></div>
 <div id="viewer" hidden><div id="bar"></div><div id="found"></div><div id="stage"></div><div id="mark"></div></div>
 <script src="/exam/common.js"></script>
+<script src="/exam/visual.js"></script>
 <script>
 const KINDS = [['', 'All', '📚'], ['video', 'Videos', '🎬'], ['pdf', 'PDF', '📕'], ['word', 'Documents', '📄'], ['pptx', 'Slides', '📊'], ['image', 'Images', '🖼️'], ['audio', 'Audio', '🎧']];
 const kindOf = m => KINDS.some(k => k[0] && k[0] === m.type) ? m.type : 'pdf';
@@ -42,11 +43,15 @@ function render() {
     const c = el('div', 'card'), row = el('div', 'row'), info = el('div', 'grow');
     info.append(el('b', '', m.title), el('br'), el('small', '', [sname(m.subject_id), m.size].filter(Boolean).join(' · ')));
     info.append(el('div', '', m.description || ''));
-    if (m.locked) info.append(el('div', '', window.kxTutor ? '🔒 Pay your membership fee to open it' : '🔒 Subscribe to this tutor for this subject to open it'));
-    else {
+    if (m.locked) {
+      const pay = () => toApp({ kx: window.kxTutor ? 'membership' : 'subscribe', tutor_id: String(m.tutor_id || ''), subject_id: m.subject_id });
+      info.append(button(window.kxTutor ? '🔒 Pay membership to open' : '🔒 Pay this tutor to open', pay));
+      c.style.cursor = 'pointer'; c.onclick = e => { if (e.target.tagName !== 'BUTTON') pay(); };
+    } else {
       info.append(button(kindOf(m) === 'video' || kindOf(m) === 'audio' ? '▶ Play' : 'Open', () => open_(m)));
       if (m.can_download) { const a = el('a', 'btn alt', '⬇ Download'); a.href = link(m, 'download'); a.setAttribute('download', ''); info.append(a); }
       else info.append(el('small', '', ' View only. Pay your membership to download.'));
+      const share = button('🔗 Copy link', () => copyLink('/?material=' + m._id, share), 'alt'); info.append(share);
       for (const h of hits.filter(h => h.material_id === m._id).slice(0, 3)) {
         const d = button((h.at != null ? time(h.at) : 'Page ' + h.page) + ': …' + h.snippet + '…', () => open_(m, h), 'alt');
         d.style.cssText = 'display:block;text-align:left;width:100%;font-weight:400'; info.append(d);
@@ -66,8 +71,6 @@ q.oninput = () => {
 };
 subject.onchange = render;
 
-const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Could not load the PDF reader. Check your internet.')); document.head.append(s); });
-const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/'; // the "legacy" build also runs on older phones
 let openId = 0, doc = null;
 function close_() { openId++; viewer.hidden = true; stage.textContent = ''; bar.textContent = ''; found.textContent = ''; if (doc) doc.destroy(); doc = null; }
 async function open_(m, hit) {
@@ -146,6 +149,11 @@ viewer.addEventListener('contextmenu', e => e.preventDefault());
     mats = await api('/api/materials');
     for (const id of [...new Set(mats.map(m => m.subject_id))]) { const o = el('option', '', sname(id)); o.value = id; subject.append(o); }
     render();
+    const wanted = mats.find(m => m._id === boot.open);
+    if (wanted) {
+      if (wanted.locked) toApp({ kx: window.kxTutor ? 'membership' : 'subscribe', tutor_id: String(wanted.tutor_id || ''), subject_id: wanted.subject_id });
+      else open_(wanted);
+    }
   } catch (e) { list.textContent = e.message; }
 })();
 </script></body></html>

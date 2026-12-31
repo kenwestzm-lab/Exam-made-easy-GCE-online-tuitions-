@@ -17,6 +17,11 @@ router.get('/messages/recent', auth, async (req, res) => {
       const otherId = m.sender_id.toString() === req.user._id.toString() ? m.receiver_id.toString() : m.sender_id.toString();
       if (!seen.has(otherId)) { seen.add(otherId); recent.push(m); }
     }
+    // Latest message of each subject group, so the Groups list can be sorted too
+    const groupSeen = new Set();
+    for (const m of await Message.find({ type: 'group' }).sort('-createdAt').limit(300)) {
+      if (!groupSeen.has(m.subject_id)) { groupSeen.add(m.subject_id); recent.push(m); }
+    }
     res.json(recent);
   } catch(e) { res.status(500).json({ error: e.message }); }
 });

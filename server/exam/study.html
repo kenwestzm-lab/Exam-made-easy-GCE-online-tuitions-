@@ -1,0 +1,105 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<link rel="stylesheet" href="/exam/ui.css">
+<title>Ken Excel Academy — Study tools</title></head><body><main id="view"></main>
+<script src="/exam/common.js"></script><script src="/exam/visual.js"></script>
+<script>
+const view = document.getElementById('view');
+const TOOLS = [['flashcards', '🃏', 'Flashcards', 'Flip and remember'], ['quiz', '❓', 'Quiz', 'Multiple choice'], ['blanks', '✏️', 'Fill the blanks', 'Recall key words'], ['written', '📝', 'Written test', 'Marked by AI'], ['notes', '📒', 'Short notes', 'Key points'], ['mindmap', '🗺️', 'Mind map', 'See how it connects'], ['podcast', '🎧', 'Audio lesson', 'Listen and learn']];
+let tool = 'flashcards';
+const page = (...kids) => { if (window.speechSynthesis) speechSynthesis.cancel(); view.textContent = ''; view.append(...kids.filter(Boolean)); drawMath(view); scrollTo(0, 0); };
+// Study sets are kept on this phone
+const saved = () => { try { return JSON.parse(localStorage.kxSets || '[]'); } catch (e) { return []; } };
+const keep = sets => { try { localStorage.kxSets = JSON.stringify(sets.slice(0, 20)); } catch (e) {} };
+const best = (d, pct) => { const sets = saved(), s = sets.find(x => x.id === d.id); if (s) { s.best = Math.max(s.best || 0, pct); keep(sets); } };
+const back = () => btn('← Study tools', home, 'alt');
+function home() {
+  const tiles = box('tiles');
+  for (const [k, icon, name, about] of TOOLS) {
+    const b = btn('', () => { tool = k; [...tiles.children].forEach(c => c.classList.toggle('on', c === b)); }, k === tool ? 'on' : '');
+    b.append(el('b', '', icon), el('span', '', name), el('small', '', about)); tiles.append(b);
+  }
+  const file = el('input'); file.type = 'file'; file.accept = 'image/*,application/pdf';
+  const text = el('textarea'); text.placeholder = 'Paste your notes, or type a topic e.g. photosynthesis';
+  const err = el('div', 'err');
+  const go = btn('✨ Make it', async () => {
+    go.disabled = true; err.textContent = ''; go.textContent = 'AI is working…';
+    try {
+      const read = await readFile(file.files[0]);
+      const d = await api('/api/learn/study', 'POST', { type: tool, ...read, text: read.text || text.value });
+      d.id = Date.now(); keep([d, ...saved()]); open_(d);
+    } catch (e) { err.textContent = e.message; if (/Subscribe/i.test(e.message)) err.append(btn('Subscribe', () => toApp({ kx: 'subscribe' }))); go.disabled = false; go.textContent = '✨ Make it'; }
+  }, 'wide');
+  const mine = saved();
+  page(box('hero', el('h1', '', '🧠 Study tools'), el('p', '', 'Turn a photo, PDF, notes or a topic into a study set.')),
+    box('card', el('h2', '', '1. What shall I make?'), tiles),
+    box('card', el('h2', '', '2. From what?'), file, text, go, err),
+    mine.length && box('card', el('h2', '', 'My study sets'), ...mine.map(d => btn((TOOLS.find(t => t[0] === d.type) || [0, '📘'])[1] + ' ' + d.title + (d.best != null ? ' · best ' + d.best + '%' : ''), () => open_(d), 'pick'))));
+}
+function open_(d) {
+  const title = box('card', el('h2', '', d.title), d.sources && d.sources.length && el('small', '', 'Based on: ' + d.sources.join(', ')), back(),
+    btn('🗑 Delete set', () => { keep(saved().filter(s => s.id !== d.id)); home(); }, 'alt'));
+  ({ flashcards, quiz, blanks, written, notes, mindmap, podcast })[d.type](d, title);
+}
+function flashcards(d, title) {
+  let queue = d.cards.slice(), known = 0, turned = false;
+  const draw = () => {
+    if (!queue.length) { best(d, 100); return page(title, box('card', el('h2', '', '🎉 You know all ' + d.cards.length + ' cards'), btn('Go again', () => flashcards(d, title)))); }
+    const c = queue[0], face = box('card flip' + (turned ? ' turned' : ''), el('div', 'icon', c.icon || '🃏'), el('p', '', turned ? c.back : c.front), el('small', '', turned ? 'Answer' : 'Tap to flip'));
+    face.onclick = () => { turned = !turned; draw(); };
+    const bar = box('bar', el('i')); bar.firstChild.style.width = 100 * known / d.cards.length + '%';
+    page(title, el('small', '', known + ' of ' + d.cards.length + ' known'), bar, face,
+      box('', btn('🔁 Study again', () => { queue.push(queue.shift()); turned = false; draw(); }, 'alt'), btn('✅ I know it', () => { queue.shift(); known++; turned = false; draw(); })));
+  };
+  draw();
+}
+function quiz(d, title) {
+  const score = el('h2');
+  page(title, ...quizCards(d.questions, (s, n) => { score.textContent = 'You got ' + s + ' of ' + n; best(d, Math.round(100 * s / n)); score.scrollIntoView(); }), score);
+}
+function blanks(d, title) {
+  const score = el('h2'), rows = d.blanks.map((q, i) => { const input = el('input'); input.placeholder = 'Missing word'; input.autocapitalize = 'none'; const why = el('p', 'muted'); return { q, input, why, card: box('card', el('p', '', (i + 1) + '. ' + q.text), input, why) }; });
+  const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '');
+  page(title, ...rows.map(r => r.card), box('card', btn('Check my answers', () => {
+    let right = 0;
+    for (const r of rows) { const ok = norm(r.input.value) === norm(r.q.answer); if (ok) right++; r.why.textContent = ok ? '✅ Correct' : '❌ Answer: ' + r.q.answer; }
+    score.textContent = right + ' of ' + rows.length; best(d, Math.round(100 * right / rows.length));
+  }, 'wide'), score));
+}
+function written(d, title) {
+  page(title, ...d.written.map((q, i) => {
+    const t = el('textarea'); t.placeholder = 'Your answer'; const res = el('p');
+    const b = btn('Mark it', async () => {
+      b.disabled = true; res.textContent = 'Marking…';
+      try { const r = await api('/api/learn/mark', 'POST', { question: q.text, guide: q.answer, marks: q.marks, given: t.value }); res.textContent = r.mark + ' / ' + r.marks + ' — ' + r.comment + '\n\nModel answer: ' + q.answer; drawMath(res); }
+      catch (e) { res.textContent = e.message; }
+      b.disabled = false;
+    });
+    return box('card', el('p', '', (i + 1) + '. ' + q.text + '  [' + q.marks + ']'), t, b, res);
+  }));
+}
+function notes(d, title) {
+  const listen = btn('🔊 Listen', () => { if (speechSynthesis.speaking) return speechSynthesis.cancel(); say([d.title, d.summary, ...d.points].join('. ')); }, 'alt');
+  page(title, box('card', el('p', '', d.summary), window.speechSynthesis && listen), ...d.points.map(p => box('card', el('p', '', '📌 ' + p))));
+}
+function mindmap(d, title) { page(title, diagram({ kind: 'tree', title: d.title, items: d.branches })); }
+function podcast(d, title) {
+  let playing = false, at = 0;
+  const lines = d.lines.map(l => box('card', el('b', '', l.who === 'Teacher' ? '👨🏿‍🏫 Teacher' : '🧑🏿‍🎓 Student'), el('p', '', l.text)));
+  const play = btn('▶ Play lesson', () => {
+    if (!window.speechSynthesis) { play.textContent = 'This phone cannot read aloud. Read it below.'; return; }
+    playing = !playing; play.textContent = playing ? '⏸ Stop' : '▶ Play lesson'; speechSynthesis.cancel(); if (playing) next();
+  }, 'wide');
+  const next = () => {
+    lines.forEach((c, i) => c.style.outline = i === at ? '3px solid #0a7a47' : '');
+    if (at >= d.lines.length) { at = 0; playing = false; play.textContent = '▶ Play again'; return; }
+    lines[at].scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const u = say(d.lines[at].text, d.lines[at].who === 'Teacher' ? 0.85 : 1.25);
+    u.onend = () => { if (playing) { at++; next(); } };
+  };
+  page(title, box('card', play), ...lines);
+}
+if (boot.token) home(); else page(box('card', el('p', '', 'Open this page from inside the app.')));
+</script></body></html>

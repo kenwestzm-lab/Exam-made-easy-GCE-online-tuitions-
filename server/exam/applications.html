@@ -10,7 +10,7 @@ img{width:72px;height:72px;object-fit:cover;border-radius:12px;display:block;mar
 <script src="/exam/common.js"></script>
 <script>
 const list = document.getElementById('list'), tabs = document.getElementById('tabs');
-const GRADE = g => g === 'gce' ? 'GCE' : 'Grade ' + g.replace('grade', '');
+const GRADE = g => g === 'gce' ? 'GCE' : g.replace('form', 'Form ').replace('grade', 'Grade ');
 let data, tab = 'pending';
 const sname = id => (boot.subjects.find(s => s.id === Number(id)) || {}).n || 'Subject ' + id;
 const button = (text, fn, cls) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };

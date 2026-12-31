@@ -10,7 +10,9 @@ const boot = (() => {
   try { subjects = JSON.parse(h.get('s') || read('examSubjects')) || []; } catch (e) {}
   let token = h.get('t') || read('examToken');
   try { token = token || localStorage.getItem('pms_t') || ''; } catch (e) {}
-  const out = { token, subjects, kind: h.get('kind') || '', tab: h.get('tab') || '' };
+  let app = h.get('app') || '';
+  try { if (app) sessionStorage.kxApp = app; else app = sessionStorage.kxApp || ''; } catch (e) {}
+  const out = { token, subjects, app, kind: h.get('kind') || '', tab: h.get('tab') || '', open: h.get('open') || '' };
   if (location.hash) history.replaceState(null, '', location.pathname);
   return out;
 })();
