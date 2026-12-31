@@ -16,11 +16,17 @@
 #reels{position:fixed;inset:0;background:#000;overflow-y:auto;scroll-snap-type:y mandatory;z-index:5}
 .reel{height:100%;scroll-snap-align:start;position:relative;display:flex;align-items:center}.reel video{width:100%;height:100%;object-fit:contain}
 .reel .info{position:absolute;left:12px;right:12px;bottom:70px;color:#fff;text-shadow:0 1px 4px #000;pointer-events:none}
-.reel .info button{pointer-events:auto}#close{position:fixed;top:10px;left:10px;z-index:6}</style></head>
+.reel .info button{pointer-events:auto}#fresh{position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:4;border-radius:30px;box-shadow:0 4px 16px #0005}#fresh[hidden]{display:none}
+.from{font-size:12px;color:#5b6f64;margin-top:6px}
+#close{position:fixed;top:10px;left:10px;z-index:6}</style></head>
 <body><div id="tabs" class="chips"></div><main id="view"></main>
-<script src="/exam/common.js"></script><script src="/exam/visual.js"></script>
+<script src="/socket.io/socket.io.js"></script><script src="/exam/common.js"></script><script src="/exam/visual.js"></script>
 <script>
 const view = document.getElementById('view'), tabs = document.getElementById('tabs');
+const saver = () => { try { return localStorage.kxSaver === '1'; } catch (e) { return false; } };
+// Data saver asks Cloudinary for a smaller copy
+const small = url => saver() ? String(url).replace('/upload/', '/upload/q_auto:low,w_480,c_limit/') : url;
+const cards = new Map(); // posts on screen, so live changes can find them
 let me = null, tab = 'home', turn = 0, watcher = null, shown = '';
 const face = (u, big) => { const f = box('face' + (big ? ' big' : '')); if (u.photo) { const i = el('img'); i.src = u.photo; i.alt = ''; i.onerror = () => { f.textContent = (u.name || '?')[0]; }; f.append(i); } else f.textContent = (u.name || '?')[0]; return f; };
 const when = d => { const m = (Date.now() - new Date(d)) / 60000; return m < 1 ? 'now' : m < 60 ? Math.floor(m) + 'm' : m < 1440 ? Math.floor(m / 60) + 'h' : new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
@@ -30,18 +36,21 @@ function nav() {
   const items = [['home', '🏠 Feed'], ['reels', '🎬 Reels'], ['me', '👤 My profile']];
   if (me.role === 'admin') items.push(['review', '🛡️ Review']);
   for (const [k, t] of items) tabs.append(btn(t, () => go(k), k === tab ? 'on' : ''));
+  tabs.append(btn(saver() ? '🐢 Data saver on' : '⚡ Data saver off', () => { try { localStorage.kxSaver = saver() ? '0' : '1'; } catch (e) {} go(tab); }, saver() ? 'on' : ''));
 }
-function go(k) { shown = ''; tab = k; turn++; if (watcher) watcher.disconnect(); view.textContent = ''; nav(); ({ home, reels, me: () => profile('me'), review })[k](); }
+function go(k) { cards.clear(); fresh.hidden = true; shown = ''; tab = k; turn++; if (watcher) watcher.disconnect(); view.textContent = ''; nav(); ({ home, reels, me: () => profile('me'), review })[k](); }
 
 function post(p, reviewing) {
   const card = box('card');
+  cards.set(p._id, { card, p });
   const head = box('who', face(p.author), box('', btn('', () => profile(p.author._id)), el('small', '', (p.author.role === 'tutor' ? '✔ Tutor · ' : p.author.role === 'admin' ? '✔ School · ' : '') + when(p.createdAt))));
   head.lastChild.firstChild.append(el('b', '', p.author.name));
   card.append(head);
   if (p.status !== 'approved') card.append(el('span', 'tag', p.status === 'pending' ? '⏳ Waiting for admin approval' : '✖ Not approved' + (p.note ? ': ' + p.note : '')));
+  if (p.from) card.append(el('div', 'from', '↗ Shared from ' + p.from));
   if (p.text) { const t = el('p', '', p.text); card.append(t); drawMath(t); }
-  if (p.media_type === 'image') { const i = el('img', 'media'); i.src = p.media_url; i.loading = 'lazy'; i.alt = ''; card.append(i); }
-  if (p.media_type === 'video') { const v = el('video', 'media'); v.src = p.media_url; v.controls = true; v.preload = 'metadata'; v.playsInline = true; card.append(v); }
+  if (p.media_type === 'image') { const i = el('img', 'media'); i.src = small(p.media_url); i.loading = 'lazy'; i.alt = ''; card.append(i); }
+  if (p.media_type === 'video') { const v = el('video', 'media'); v.src = small(p.media_url); v.controls = true; v.preload = saver() ? 'none' : 'metadata'; v.playsInline = true; card.append(v); }
   const msg = el('div', 'muted'), comments = box('');
   const del = () => { const b = btn('🗑 Delete', async () => { if (!sure(b, 'Tap again')) return; try { await api('/api/feed/' + p._id, 'DELETE'); card.remove(); } catch (e) { fail(msg, e); } }); return b; };
   if (p.status === 'approved') {
@@ -49,14 +58,33 @@ function post(p, reviewing) {
     const like = btn('', async () => { try { const r = await api('/api/feed/' + p._id + '/like', 'POST', {}); p.liked = r.liked; p.likes = r.likes; paint(); } catch (e) { fail(msg, e); } });
     const paint = () => { like.textContent = '👍 ' + (p.likes || 'Like'); like.className = p.liked ? 'liked' : ''; };
     paint();
+    cards.get(p._id).likes = n => { p.likes = n; paint(); };
     const write = box(''); write.hidden = true; comments.hidden = true;
     const input = el('input'); input.placeholder = 'Write a comment…'; input.maxLength = 500;
     write.append(input, btn('Send', async () => { try { const r = await api('/api/feed/' + p._id + '/comment', 'POST', { text: input.value }); msg.textContent = r.status === 'pending' ? 'Comment sent. It shows after the admin approves it.' : 'Comment added.'; input.value = ''; } catch (e) { fail(msg, e); } }));
     const link = btn('🔗 Link', () => copyLink('/?post=' + p._id, link));
-    acts.append(like, btn('💬 ' + (p.comments.length || ''), () => { write.hidden = comments.hidden = !write.hidden; }), link);
+    const share = btn('↗ Share', () => { panel.hidden = !panel.hidden; });
+    const note = el('input'); note.placeholder = 'Say something about it (optional)'; note.maxLength = 500;
+    const outside = btn('📲 WhatsApp and other apps', async () => {
+      try {
+        if (!(await api('/api/learn/paid')).paid) return void (msg.textContent = '🔒 Sharing links outside the app is for paid accounts.');
+        const url = (boot.app || location.origin) + '/?post=' + p._id;
+        if (navigator.share) await navigator.share({ title: 'Ken Excel Academy', url }).catch(() => {});
+        else window.open('https://wa.me/?text=' + encodeURIComponent(url), '_blank');
+      } catch (e) { fail(msg, e); }
+    }, 'alt');
+    const panel = box('', note, btn('Share on my wall', async () => {
+      try { const r = await api('/api/feed/' + p._id + '/share', 'POST', { text: note.value }); msg.className = 'muted'; msg.textContent = r.status === 'pending' ? 'Shared. It shows after the admin approves it.' : 'Shared on your wall.'; panel.hidden = true; }
+      catch (e) { fail(msg, e); }
+    }), outside);
+    panel.hidden = true;
+    const talk = btn('💬 ' + (p.comments.length || ''), () => { write.hidden = comments.hidden = !write.hidden; });
+    cards.get(p._id).open = () => !write.hidden; cards.get(p._id).typing = () => input.value || !panel.hidden;
+    cards.get(p._id).show = () => talk.click();
+    acts.append(like, talk, share, link);
     if (!p.mine) acts.append(btn('⚑ Report', async e => { try { await api('/api/feed/' + p._id + '/report', 'POST', {}); msg.textContent = 'Thank you. The admin will check this post.'; } catch (x) { fail(msg, x); } }));
     if (p.canDelete) acts.append(del());
-    card.append(acts, comments, write);
+    card.append(acts, panel, comments, write);
   } else if (p.canDelete) card.append(del());
   for (const c of p.comments) {
     const row = box('comment', el('b', '', c.author.name), el('div', '', c.text), c.status === 'pending' && el('span', 'tag', 'Waiting for approval'));
@@ -124,9 +152,9 @@ async function reels() {
     const d = await api('/api/feed?reels=1');
     if (mine !== turn) return;
     if (!d.length) wrap.append(box('reel', box('info', el('b', '', 'No videos yet. Post a short lesson!'))));
-    watcher = new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? e.target.play().catch(() => {}) : e.target.pause()), { threshold: 0.6 });
+    watcher = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && !saver() ? e.target.play().catch(() => {}) : e.target.pause()), { threshold: 0.6 });
     for (const p of d) {
-      const v = el('video'); v.src = p.media_url; v.loop = true; v.muted = true; v.playsInline = true; v.preload = 'metadata'; v.onclick = () => { v.muted = !v.muted; };
+      const v = el('video'); v.src = small(p.media_url); v.loop = true; v.muted = true; v.playsInline = true; v.preload = saver() ? 'none' : 'metadata'; v.onclick = () => { if (v.paused) v.play().catch(() => {}); else v.muted = !v.muted; };
       const like = btn('👍 ' + (p.likes || ''), async () => { const r = await api('/api/feed/' + p._id + '/like', 'POST', {}); like.textContent = '👍 ' + (r.likes || ''); }, 'alt');
       wrap.append(box('reel', v, box('info', el('b', '', p.author.name), el('p', '', p.text), el('small', '', 'Tap the video for sound'), box('', like))));
       watcher.observe(v);
@@ -134,6 +162,22 @@ async function reels() {
   } catch (e) { wrap.append(box('reel', box('info', el('b', '', e.message)))); }
 }
 
+// Likes, comments and new posts arrive while you watch
+const fresh = btn('🔔 New posts, tap to see', () => { fresh.hidden = true; go('home'); scrollTo(0, 0); }); fresh.id = 'fresh'; fresh.hidden = true; document.body.append(fresh);
+async function changed(x) {
+  if (x.fresh) { if (tab === 'home') fresh.hidden = false; return; }
+  const c = cards.get(x.id);
+  if (!c) return;
+  if (x.gone) { c.card.remove(); cards.delete(x.id); return; }
+  if (x.likes != null) return void (c.likes && c.likes(x.likes));
+  if (tab === 'review' || (c.typing && c.typing())) return; // never wipe what someone is writing
+  const d = await api('/api/feed?post=' + x.id).catch(() => []);
+  if (!d[0] || !c.card.isConnected) return;
+  const open = c.open && c.open(), next = post(d[0]);
+  c.card.replaceWith(next);
+  if (open) cards.get(x.id).show();
+}
+if (window.io) io({ auth: { token: boot.token } }).on('feed_live', changed);
 const LABEL = { phone: '📱 Phone', email: '📧 Email', grade: '🏫 Grade', province: '🗺️ Province', town: '📍 Town', school: '🎓 School' };
 async function profile(id) {
   turn++; const mine = turn; if (watcher) watcher.disconnect(); view.textContent = ''; scrollTo(0, 0);

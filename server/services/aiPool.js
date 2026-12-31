@@ -12,7 +12,7 @@ const PROVIDERS = [
 
 const fail = (status, message, wait) => Object.assign(new Error(message), { status, wait });
 
-async function ask({ prompt, image }) {
+async function ask({ prompt, image, max }) {
   const ready = PROVIDERS.filter(p => process.env[p.env]);
   let wait = 0, tooLong = false, last = '';
   for (const p of ready) {
@@ -23,7 +23,7 @@ async function ask({ prompt, image }) {
       const r = await fetch(p.url(), {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + process.env[p.env], 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: image ? p.vision() : p.text(), temperature: 0, response_format: { type: 'json_object' }, messages: [{ role: 'user', content }], ...p.extra(image) }),
+        body: JSON.stringify({ model: image ? p.vision() : p.text(), temperature: 0, response_format: { type: 'json_object' }, messages: [{ role: 'user', content }], ...p.extra(image), ...(max && p.name === 'Groq' ? { max_completion_tokens: max } : {}) }),
         signal: AbortSignal.timeout(90000)
       });
       const d = await r.json().catch(() => ({}));

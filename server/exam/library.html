@@ -21,7 +21,9 @@ button,.btn{display:inline-block;padding:10px 14px;border:0;border-radius:10px;b
 <script src="/exam/common.js"></script>
 <script src="/exam/visual.js"></script>
 <script>
-const KINDS = [['', 'All', '📚'], ['video', 'Videos', '🎬'], ['pdf', 'PDF', '📕'], ['word', 'Documents', '📄'], ['pptx', 'Slides', '📊'], ['image', 'Images', '🖼️'], ['audio', 'Audio', '🎧']];
+const KINDS = [['', 'All', '📚'], ['video', 'Videos', '🎬'], ['pdf', 'PDF', '📕'], ['word', 'Documents', '📄'], ['pptx', 'Slides', '📊'], ['image', 'Images', '🖼️'], ['audio', 'Audio', '🎧'], ['past', 'Past papers', '🧾']];
+const isPast = m => /past\s*paper|past\s*exam|\becz\b|\bmock\b|examination/i.test(m.title + ' ' + (m.description || ''));
+const inKind = (m, k) => !k || (k === 'past' ? isPast(m) : kindOf(m) === k);
 const kindOf = m => KINDS.some(k => k[0] && k[0] === m.type) ? m.type : 'pdf';
 const icon = m => KINDS.find(k => k[0] === kindOf(m))[2];
 const link = (m, what) => '/api/materials/' + m._id + '/' + what + '?token=' + encodeURIComponent(boot.token);
@@ -32,11 +34,11 @@ const button = (text, fn, cls) => { const b = el('button', cls, text); b.onclick
 function render() {
   tabs.textContent = '';
   for (const [k, label, ic] of KINDS) {
-    const n = mats.filter(m => !k || kindOf(m) === k).length;
+    const n = mats.filter(m => inKind(m, k)).length;
     if (!k || n) tabs.append(button(ic + ' ' + label + ' (' + n + ')', () => { kind = k; render(); }, kind === k ? '' : 'alt'));
   }
   const words = q.value.trim().toLowerCase();
-  const show = mats.filter(m => (!kind || kindOf(m) === kind) && (!subject.value || String(m.subject_id) === subject.value)
+  const show = mats.filter(m => inKind(m, kind) && (!subject.value || String(m.subject_id) === subject.value)
     && (!words || (m.title + ' ' + (m.description || '') + ' ' + sname(m.subject_id)).toLowerCase().includes(words) || hits.some(h => h.material_id === m._id)));
   list.textContent = show.length ? '' : 'Nothing found.';
   for (const m of show) {
@@ -145,7 +147,7 @@ viewer.addEventListener('contextmenu', e => e.preventDefault());
   try {
     const u = await api('/api/auth/me');
     window.kxTutor = u.role === 'tutor';
-    me = [u.name, u.phone || u.email].filter(Boolean).join(' · ').replace(/ /g, '\u00a0');
+    me = 'KEN EXCEL ACADEMY SCHOOL 0772799672'.replace(/ /g, '\u00a0');
     mats = await api('/api/materials');
     for (const id of [...new Set(mats.map(m => m.subject_id))]) { const o = el('option', '', sname(id)); o.value = id; subject.append(o); }
     render();

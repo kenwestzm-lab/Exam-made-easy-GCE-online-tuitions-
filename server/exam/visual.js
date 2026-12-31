@@ -61,3 +61,41 @@ async function copyLink(path, button) {
     catch (e) { window.prompt('Copy this link', link); }
   } catch (e) { show(e.message); }
 }
+
+// Reading help: bigger text, strong contrast and more space between lines. Kept on this phone.
+(() => {
+  const read = () => { try { return JSON.parse(localStorage.kxRead || '{}'); } catch (e) { return {}; } };
+  const apply = o => { const c = document.documentElement.classList; c.toggle('big-text', !!o.big); c.toggle('contrast', !!o.contrast); c.toggle('spaced', !!o.spaced); };
+  apply(read());
+  const panel = box('help-panel'); panel.hidden = true;
+  for (const [k, label] of [['big', 'Bigger text'], ['contrast', 'Strong contrast'], ['spaced', 'More line space']]) {
+    const b = btn(label, () => { const o = read(); o[k] = !o[k]; try { localStorage.kxRead = JSON.stringify(o); } catch (e) {} apply(o); }, 'alt');
+    panel.append(b);
+  }
+  const open = btn('Aa', () => { panel.hidden = !panel.hidden; }, 'help-btn'); open.setAttribute('aria-label', 'Reading help');
+  document.body.append(panel, open);
+})();
+// Makes a PDF on the phone: each block is photographed and placed on A4 pages
+async function makePdf(blocks, name, footer) {
+  const cdn = 'https://cdnjs.cloudflare.com/ajax/libs/';
+  if (!window.html2canvas) await script(cdn + 'html2canvas/1.4.1/html2canvas.min.js');
+  if (!window.jspdf) await script(cdn + 'jspdf/2.5.1/jspdf.umd.min.js');
+  const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }), W = 190, H = 272;
+  let y = 10;
+  const foot = () => { pdf.setFontSize(9); pdf.setTextColor(110); pdf.text(footer, 105, 291, { align: 'center' }); };
+  for (const node of blocks) {
+    if (!node.offsetHeight) continue;
+    const shot = await html2canvas(node, { scale: 1.6, useCORS: true, backgroundColor: '#ffffff', logging: false });
+    const full = shot.height * W / shot.width;
+    if (y > 10 && y + Math.min(full, H) > 282) { foot(); pdf.addPage(); y = 10; }
+    const slice = Math.floor(H * shot.width / W);
+    for (let top = 0; top < shot.height; top += slice) {
+      if (top) { foot(); pdf.addPage(); y = 10; }
+      const c = document.createElement('canvas'); c.width = shot.width; c.height = Math.min(slice, shot.height - top);
+      c.getContext('2d').drawImage(shot, 0, -top);
+      const h = c.height * W / c.width;
+      pdf.addImage(c.toDataURL('image/jpeg', 0.85), 'JPEG', 10, y, W, h); y += h + 3;
+    }
+  }
+  foot(); pdf.save(name.replace(/[^\w\s-]+/g, '').trim().slice(0, 60) + '.pdf');
+}

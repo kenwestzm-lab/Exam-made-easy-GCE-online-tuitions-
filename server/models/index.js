@@ -15,6 +15,7 @@ const UserSchema = new Schema({
   last_seen: { type: Date, default: Date.now },
   blocked_users: [{ type: Schema.Types.ObjectId, ref: 'User' }],
   notifications_enabled: { type: Boolean, default: true },
+  token_after: Date, // logins made before this are signed out
   resetToken: String,
   resetTokenExpiry: Date,
   trial_ends: Date,
@@ -34,7 +35,7 @@ const TutorAppSchema = new Schema({
 // EDUCATION FEED: nothing is public until the admin approves it
 const PostSchema = new Schema({
   author_id: { type: Schema.Types.ObjectId, ref: 'User', index: true },
-  text: String, media_url: String, media_type: String, media_id: String,
+  shared_from: Schema.Types.ObjectId, text: String, media_url: String, media_type: String, media_id: String,
   status: { type: String, default: 'pending', index: true }, note: String,
 }, { timestamps: true });
 const PostCommentSchema = new Schema({
@@ -44,6 +45,14 @@ const PostCommentSchema = new Schema({
 const PostLikeSchema = new Schema({ post_id: { type: Schema.Types.ObjectId, index: true }, user_id: Schema.Types.ObjectId });
 const PostReportSchema = new Schema({ post_id: Schema.Types.ObjectId, user_id: Schema.Types.ObjectId }, { timestamps: true });
 // What a person chooses to show on their profile
+// Official syllabus text the admin uploads; the AI follows it
+const SyllabusSchema = new Schema({ subject_id: { type: Number, index: true }, grade: String, title: String, text: String }, { timestamps: true });
+// Automatic mobile money payments
+const MomoSchema = new Schema({
+  deposit_id: { type: String, unique: true }, user_id: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+  purpose: String, tutor_id: Schema.Types.ObjectId, subject_id: Number, months: Number, amount: Number,
+  phone: String, provider: String, status: { type: String, default: 'pending', index: true }, note: String,
+}, { timestamps: true });
 const ProfileSchema = new Schema({ user_id: { type: Schema.Types.ObjectId, unique: true }, about: String, school: String, town: String, show: [String] });
 
 // SUBSCRIPTION
@@ -215,6 +224,8 @@ module.exports = {
   PostLike: mongoose.model('PostLike', PostLikeSchema),
   PostReport: mongoose.model('PostReport', PostReportSchema),
   Profile: mongoose.model('Profile', ProfileSchema),
+  Syllabus: mongoose.model('Syllabus', SyllabusSchema),
+  MomoPayment: mongoose.model('MomoPayment', MomoSchema),
   TutorApplication: mongoose.model('TutorApplication', TutorAppSchema),
   User: mongoose.model('User', UserSchema),
   Subscription: mongoose.model('Subscription', SubSchema),

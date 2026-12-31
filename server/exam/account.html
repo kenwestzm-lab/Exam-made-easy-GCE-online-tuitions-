@@ -1,0 +1,118 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/exam/ui.css">
+<title>Ken Excel Academy — My account</title>
+<style>.top{padding:0;overflow:hidden;text-align:center}.cover{height:120px;background:linear-gradient(135deg,#043b22,#0a7a47 60%,#c9930a)}
+.face{width:104px;height:104px;border-radius:50%;margin:-56px auto 8px;border:5px solid #fff;background:#064d2c;color:#fff;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:700;overflow:hidden;position:relative;cursor:pointer}.face img{width:100%;height:100%;object-fit:cover}
+.badge{display:inline-block;background:#e8f6ee;color:#064d2c;border-radius:20px;padding:3px 12px;font-size:12px;font-weight:700}
+.stats{display:flex;border-top:1px solid #e5ece8;margin-top:12px}.stats div{flex:1;padding:10px 4px}.stats b{display:block;font-size:19px;color:#043b22}
+.row{display:flex;width:100%;justify-content:flex-start;gap:12px;background:none;color:#10231a;border-bottom:1px solid #eef3f0;border-radius:0;margin:0;padding:13px 2px;text-align:left;font-weight:600}.row i{font-style:normal;font-size:20px;width:26px}.row span{flex:1}.row small{display:block;font-weight:400}
+#tabs{position:sticky;top:0;z-index:3;background:#eef3f0;padding-top:8px}</style></head>
+<body><main id="view"></main>
+<script src="/exam/common.js"></script><script src="/exam/visual.js"></script>
+<script>
+const view = document.getElementById('view');
+const LABEL = { phone: 'phone number', email: 'email', grade: 'grade', province: 'province', town: 'town', school: 'school' };
+let me, profile, tab = 'home';
+const field = (label, node, v) => { if (v != null) node.value = v; return [el('small', '', label), node]; };
+const input = type => { const i = el('input'); i.type = type || 'text'; return i; };
+const signedIn = token => { boot.token = token; try { sessionStorage.examToken = token; } catch (e) {} toApp({ kx: 'token', token }); };
+// A form card: fields, one button and a place for the answer
+function form(title, note, fields, label, run, cls) {
+  const msg = el('div', 'muted');
+  const b = btn(label, async () => {
+    b.disabled = true; msg.className = 'muted'; msg.textContent = 'Please wait…';
+    try { msg.textContent = (await run(b)) || '✅ Saved'; } catch (e) { msg.textContent = e.message; msg.className = 'err'; }
+    b.disabled = false;
+  }, cls || 'wide');
+  return box('card', el('h2', '', title), note && el('p', 'muted', note), ...fields, b, msg);
+}
+const row = (icon, name, about, fn) => { const b = btn('', fn, 'row'); const s = el('span', '', name); if (about) s.append(el('small', '', about)); b.append(el('i', '', icon), s, el('b', '', '›')); return b; };
+const open = page => () => toApp({ kx: 'go', page });
+async function save(file, data) {
+  const a = el('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = file; document.body.append(a); a.click(); a.remove();
+}
+
+const TABS = {
+  home() {
+    const tutor = me.role === 'tutor', admin = me.role === 'admin';
+    return [box('card', el('h2', '', 'Quick access'),
+      row('🧑🏾‍🤝‍🧑🏾', 'My wall and posts', 'Your public profile on the feed', open('feed:me')),
+      row('📚', 'Materials', 'Notes, videos and past papers', open('materials')),
+      !admin && row('💬', 'Chats', 'Messages and groups', open('chat')),
+      !admin && !tutor && row('💳', 'Subjects and payments', 'Subscribe or renew', open('pay')),
+      tutor && row('🎫', 'Membership fee', me.paid_until ? 'Paid until ' + new Date(me.paid_until).toLocaleDateString('en-GB') : 'Not paid', open('membership')),
+      tutor && row('💰', 'Student payments', 'Approve and set prices', open('pay'))),
+      me.subjects && me.subjects.length && box('card', el('h2', '', 'My open subjects'), ...me.subjects.map(s => el('p', '', '🔓 ' + ((boot.subjects.find(x => x.id === s.subject_id) || {}).n || 'Subject') + ' · until ' + new Date(s.expires_at).toLocaleDateString('en-GB'))))];
+  },
+  edit() {
+    const name = input(), phone = input('tel'), grade = input(), province = input(), bio = el('textarea');
+    return [form('My details', '', [...field('Full name', name, me.name), ...field('Phone', phone, me.phone), ...field('Grade or form', grade, me.grade), ...field('Province', province, me.province), ...field('Bio', bio, me.bio)], 'Save details', async () => {
+      if (!name.value.trim()) throw new Error('Your name cannot be empty');
+      const d = await api('/api/auth/profile', 'PUT', { name: name.value.trim(), phone: phone.value, grade: grade.value, province: province.value, bio: bio.value });
+      Object.assign(me, { name: d.name, phone: d.phone, grade: d.grade, province: d.province, bio: d.bio }); toApp({ kx: 'profile' });
+    })];
+  },
+  privacy() {
+    const about = el('textarea'), school = input(), town = input();
+    const checks = Object.entries(LABEL).map(([k, label]) => { const c = input('checkbox'); c.checked = (profile.show || []).includes(k); c.style.width = 'auto'; const l = el('label'); l.style.cssText = 'display:block;padding:7px 0'; l.append(c, ' Show my ' + label); return { k, c, l }; });
+    return [form('Public profile and privacy', 'Personal details are hidden from others unless you tick them.', [...field('About me', about, profile.about), ...field('School', school, profile.school), ...field('Town', town, profile.town), ...checks.map(x => x.l)], 'Save', async () => {
+      const set = { about: about.value, school: school.value, town: town.value, show: checks.filter(x => x.c.checked).map(x => x.k) };
+      await api('/api/feed/profile', 'PUT', set); Object.assign(profile, set);
+    })];
+  },
+  security() {
+    const now = input('password'), next = input('password'), again = input('password'), email = input('email'), pass = input('password');
+    return [form('Change password', 'This also signs out your other phones.', [...field('Current password', now), ...field('New password', next), ...field('New password again', again)], 'Change password', async () => {
+      if (next.value !== again.value) throw new Error('The two new passwords are different');
+      signedIn((await api('/api/account/password', 'PUT', { password: now.value, next: next.value })).token); now.value = next.value = again.value = ''; return '✅ Password changed';
+    }),
+    form('Change email', 'You log in with this.', [...field('New email', email, me.email), ...field('Your password', pass)], 'Change email', async () => {
+      me.email = (await api('/api/account/email', 'PUT', { email: email.value, password: pass.value })).email; pass.value = ''; toApp({ kx: 'profile' }); return '✅ Email changed';
+    }),
+    box('card', el('h2', '', 'Where you are signed in'),
+      row('🔐', 'Sign out all other devices', 'Use this if a phone was lost', async e => { const b = e.currentTarget; if (!sure(b.querySelector('span'), 'Tap again to sign out other devices')) return; signedIn((await api('/api/account/logout-all', 'POST', {})).token); alert('Other devices are signed out.'); }),
+      row('🚪', 'Log out of this phone', '', () => toApp({ kx: 'logout' })))];
+  },
+  data() {
+    const pass = input('password');
+    return [box('card', el('h2', '', 'My data'),
+      row('⬇️', 'Download my data', 'Everything saved about you', async () => { try { save('my-school-data.json', JSON.stringify(await api('/api/account/export'), null, 2)); } catch (e) { alert(e.message); } }),
+      me.role === 'admin' && row('🗄️', 'Download school backup', 'Keep it private: it holds everyone\'s details', async () => {
+        try { const r = await fetch('/api/account/backup', { headers: { Authorization: 'Bearer ' + boot.token } }); if (!r.ok) throw new Error('Backup failed (' + r.status + ')'); save('school-backup-' + new Date().toISOString().slice(0, 10) + '.json', await r.blob()); } catch (e) { alert(e.message); }
+      })),
+      me.role !== 'admin' && form('Delete my account', 'Your posts and profile are removed for good. Payment records are kept. This cannot be undone.', field('Your password', pass), 'Delete my account', async b => {
+        if (!sure(b, 'Tap again to delete for ever')) return ' ';
+        await api('/api/account', 'DELETE', { password: pass.value }); toApp({ kx: 'logout' }); return 'Account deleted';
+      }, 'no')];
+  }
+};
+function draw() {
+  view.textContent = '';
+  const photoPick = input('file'); photoPick.accept = 'image/*'; photoPick.hidden = true;
+  const face = box('face'); if (me.photo) { const i = el('img'); i.src = me.photo; i.alt = 'My photo'; face.append(i); } else face.textContent = (me.name || '?')[0];
+  face.title = 'Change photo'; face.onclick = () => photoPick.click();
+  const status = el('small', '', 'Tap the picture to change it');
+  photoPick.onchange = async () => {
+    status.textContent = 'Uploading…';
+    try {
+      const data = new FormData(); data.append('avatar', photoPick.files[0]);
+      const r = await fetch('/api/auth/avatar', { method: 'POST', body: data, headers: { Authorization: 'Bearer ' + boot.token } });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error);
+      me.photo = d.user.avatarUrl; toApp({ kx: 'profile' }); draw();
+    } catch (e) { status.textContent = e.message; }
+  };
+  const stat = (n, t) => box('', el('b', '', String(n)), el('small', '', t));
+  const head = box('card top', box('cover'), face, photoPick, el('h2', '', me.name), el('span', 'badge', me.role === 'tutor' ? '✔ Tutor' : me.role === 'admin' ? '✔ School admin' : 'Student'), el('p', 'muted', me.email), status,
+    box('stats', stat(me.posts, 'posts'), me.role === 'student' ? stat(me.subjects.length, 'open subjects') : stat(me.role === 'tutor' ? (me.paid_until ? '✅' : '🔒') : '🛡️', me.role === 'tutor' ? 'membership' : 'admin'), stat(new Date(me.joined || Date.now()).getFullYear(), 'member since')));
+  const tabs = box('chips'); tabs.id = 'tabs';
+  for (const [k, t] of [['home', '⚡ Access'], ['edit', '✏️ Details'], ['privacy', '🔒 Privacy'], ['security', '🛡️ Security'], ['data', '🗂️ My data']]) tabs.append(btn(t, () => { tab = k; draw(); }, k === tab ? 'on' : ''));
+  view.append(head, tabs, ...TABS[tab]().filter(Boolean));
+}
+(async () => {
+  try {
+    me = await api('/api/account/summary');
+    profile = await api('/api/feed/profile/me');
+    draw();
+  } catch (e) { view.append(box('card', el('p', 'err', boot.token ? e.message : 'Open this page from inside the app.'))); }
+})();
+</script></body></html>

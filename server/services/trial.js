@@ -31,7 +31,7 @@ async function status(u, deps) {
 }
 
 // What a locked account may still reach: signing in, paying and the school's notices
-const OPEN = /^\/(api|exam\/api\/public)?(\/)?(auth|firebase-auth|health|access|tutor-pay|subscriptions|announcements|users\/(me|profile))(\/|$|\?)|^\/exam\/api\/public\//;
+const OPEN = /^\/(api|exam\/api\/public)?(\/)?(auth|firebase-auth|health|access|tutor-pay|subscriptions|momo|account|announcements|users\/(me|profile))(\/|$|\?)|^\/exam\/api\/public\//;
 
 function gate(deps) {
   return async (req, res, next) => {

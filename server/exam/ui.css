@@ -22,4 +22,12 @@ button.alt,.btn.alt{background:#e3ece7;color:#10231a}button.no{background:#b91c1
 .arrow{color:#0a7a47;font-size:22px;line-height:1.2}.kids{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0 0}.kids span{background:#fff;border:1.5px solid #cfdcd5;border-radius:10px;padding:5px 9px;font-weight:400;font-size:13px}
 .tree>.branch{border-left:4px solid #0a7a47;margin:8px 0;padding:4px 0 4px 12px}.tree .kids{justify-content:flex-start}
 .flip{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:20px;cursor:pointer;border:2px solid #0a7a47}
+.help-btn{position:fixed;left:10px;bottom:10px;z-index:8;border-radius:50%;width:44px;height:44px;padding:0;box-shadow:0 3px 12px #0005}
+.help-panel{position:fixed;left:10px;bottom:62px;z-index:8;background:#fff;border-radius:14px;padding:8px;box-shadow:0 6px 24px #0004;display:flex;flex-direction:column;gap:4px}.help-panel[hidden]{display:none}
+html.big-text{zoom:1.18}html.spaced p,html.spaced li{line-height:2;letter-spacing:.3px}
+html.contrast body,html.contrast .card,html.contrast .sheet-page{background:#000!important;color:#fff!important}html.contrast p,html.contrast h2,html.contrast h3,html.contrast small,html.contrast .muted,html.contrast li,html.contrast b{color:#fff!important}
+.sheet-page{background:#fff;border-radius:6px;padding:22px 18px;margin:0 0 14px;box-shadow:0 3px 18px #0002;border-top:6px solid #064d2c}.sheet-page img{display:block;width:100%;max-height:300px;object-fit:contain;margin:10px 0 2px}
+.sheet-page ul{padding-left:20px;margin:8px 0}.sheet-page .card{box-shadow:none;border:1px solid #e1ebe5}.sheet-page .example{background:#fff7df;border-left:4px solid #c9930a;border-radius:8px;padding:8px 12px;margin-top:8px}
+.clock{position:sticky;top:0;z-index:4;background:#043b22;color:#fff;border-radius:12px;padding:10px;text-align:center;font-weight:700;font-size:20px}.clock.low{background:#b91c1c}
+.picks{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
 .flip.turned{background:#064d2c;color:#fff}.bar{height:8px;background:#dde7e1;border-radius:6px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:#0a7a47}

@@ -7,12 +7,28 @@
 <script src="/exam/common.js"></script><script src="/exam/visual.js"></script>
 <script>
 const view = document.getElementById('view');
-const TOOLS = [['flashcards', '🃏', 'Flashcards', 'Flip and remember'], ['quiz', '❓', 'Quiz', 'Multiple choice'], ['blanks', '✏️', 'Fill the blanks', 'Recall key words'], ['written', '📝', 'Written test', 'Marked by AI'], ['notes', '📒', 'Short notes', 'Key points'], ['mindmap', '🗺️', 'Mind map', 'See how it connects'], ['podcast', '🎧', 'Audio lesson', 'Listen and learn']];
-let tool = 'flashcards';
-const page = (...kids) => { if (window.speechSynthesis) speechSynthesis.cancel(); view.textContent = ''; view.append(...kids.filter(Boolean)); drawMath(view); scrollTo(0, 0); };
+const TOOLS = [['book', '📖', 'Study book', 'Read or download PDF'], ['mock', '⏱️', 'Mock exam', 'Timed practice paper'], ['flashcards', '🃏', 'Flashcards', 'Flip and remember'], ['quiz', '❓', 'Quiz', 'Multiple choice'], ['blanks', '✏️', 'Fill the blanks', 'Recall key words'], ['written', '📝', 'Written test', 'Marked by AI'], ['notes', '📒', 'Short notes', 'Key points'], ['mindmap', '🗺️', 'Mind map', 'See how it connects'], ['podcast', '🎧', 'Audio lesson', 'Listen and learn']];
+let tool = 'book', isAdmin = false, ticking = null;
+const LEVELS = [['', 'My class'], ...[1, 2, 3, 4, 5, 6].map(n => ['grade' + n, 'Grade ' + n + ' (new syllabus)']), ['grade7', 'Grade 7 (old syllabus)'], ...[1, 2, 3].map(n => ['form' + n, 'Form ' + n + ' (new syllabus)']), ['form5', 'Form 5 A-Level (new)'], ['form6', 'Form 6 A-Level (new)'], ['grade11', 'Grade 11 (old syllabus)'], ['grade12', 'Grade 12 (old syllabus)'], ['gce', 'GCE (old syllabus)']];
+const PATHS = [['', 'Any pathway'], ...['Natural Sciences', 'Social Sciences', 'Business and Finance', 'Performing and Creative Arts'].map(x => [x, x])];
+const LANGS = [['', 'English'], ...['Bemba', 'Nyanja', 'Tonga', 'Lozi'].map(x => [x, x + ' (AI may make mistakes)'])];
+const chosen = () => { try { return JSON.parse(localStorage.kxPick || '{}'); } catch (e) { return {}; } };
+const select = (options, value) => { const s = el('select'); for (const [v, t] of options) { const o = el('option', '', t); o.value = v; s.append(o); } s.value = value || ''; if (s.selectedIndex < 0) s.selectedIndex = 0; return s; };
+const subjects = () => [['', 'Subject (optional)'], ...boot.subjects.map(s => [String(s.id), s.n])];
+// Level, language and subject, remembered for next time
+function pickers() {
+  const c = chosen(), grade = select(LEVELS, c.grade), path = select(PATHS, c.pathway), language = select(LANGS, c.language), subject = select(subjects(), c.subject_id);
+  const read = () => ({ grade: grade.value, pathway: path.value, language: language.value, subject_id: subject.value, subject: subject.value ? subject.selectedOptions[0].text : '' });
+  const change = () => { path.hidden = !/^form[56]$/.test(grade.value); try { localStorage.kxPick = JSON.stringify(read()); } catch (e) {} };
+  grade.onchange = path.onchange = language.onchange = subject.onchange = change;
+  path.hidden = !/^form[56]$/.test(grade.value);
+  return { node: box('picks', grade, subject, language, path), read };
+}
+const page = (...kids) => { clearInterval(ticking); if (window.speechSynthesis) speechSynthesis.cancel(); view.textContent = ''; view.append(...kids.filter(Boolean)); drawMath(view); scrollTo(0, 0); };
 // Study sets are kept on this phone
 const saved = () => { try { return JSON.parse(localStorage.kxSets || '[]'); } catch (e) { return []; } };
-const keep = sets => { try { localStorage.kxSets = JSON.stringify(sets.slice(0, 20)); } catch (e) {} };
+// When the phone is full, the oldest sets make room
+const keep = sets => { for (let n = Math.min(sets.length, 30); n >= 0; n--) try { localStorage.kxSets = JSON.stringify(sets.slice(0, n)); return; } catch (e) {} };
 const best = (d, pct) => { const sets = saved(), s = sets.find(x => x.id === d.id); if (s) { s.best = Math.max(s.best || 0, pct); keep(sets); } };
 const back = () => btn('← Study tools', home, 'alt');
 function home() {
@@ -24,24 +40,118 @@ function home() {
   const file = el('input'); file.type = 'file'; file.accept = 'image/*,application/pdf';
   const text = el('textarea'); text.placeholder = 'Paste your notes, or type a topic e.g. photosynthesis';
   const err = el('div', 'err');
+  const pick = pickers();
   const go = btn('✨ Make it', async () => {
     go.disabled = true; err.textContent = ''; go.textContent = 'AI is working…';
     try {
-      const read = await readFile(file.files[0]);
-      const d = await api('/api/learn/study', 'POST', { type: tool, ...read, text: read.text || text.value });
+      let d;
+      if (tool === 'book') {
+        const topic = text.value.trim();
+        if (topic.length < 3) throw new Error('Type the topic for your book, e.g. photosynthesis');
+        go.textContent = 'Researching and writing your book… about a minute';
+        d = await api('/api/learn/book', 'POST', { topic, ...pick.read() });
+      } else {
+        const read = await readFile(file.files[0]);
+        d = await api('/api/learn/study', 'POST', { type: tool, ...pick.read(), ...read, text: read.text || text.value });
+      }
       d.id = Date.now(); keep([d, ...saved()]); open_(d);
     } catch (e) { err.textContent = e.message; if (/Subscribe/i.test(e.message)) err.append(btn('Subscribe', () => toApp({ kx: 'subscribe' }))); go.disabled = false; go.textContent = '✨ Make it'; }
   }, 'wide');
   const mine = saved();
   page(box('hero', el('h1', '', '🧠 Study tools'), el('p', '', 'Turn a photo, PDF, notes or a topic into a study set.')),
     box('card', el('h2', '', '1. What shall I make?'), tiles),
-    box('card', el('h2', '', '2. From what?'), file, text, go, err),
+    box('card', el('h2', '', '2. From what?'), pick.node, file, text, el('small', '', 'A study book needs a typed topic. Saved sets can be read without asking the AI again.'), go, err),
+    isAdmin && box('card', el('h2', '', '🏛️ Official syllabus'), el('p', 'muted', 'Upload CDC syllabi so the AI follows them.'), btn('Manage syllabi', syllabi, 'alt')),
     mine.length && box('card', el('h2', '', 'My study sets'), ...mine.map(d => btn((TOOLS.find(t => t[0] === d.type) || [0, '📘'])[1] + ' ' + d.title + (d.best != null ? ' · best ' + d.best + '%' : ''), () => open_(d), 'pick'))));
 }
 function open_(d) {
   const title = box('card', el('h2', '', d.title), d.sources && d.sources.length && el('small', '', 'Based on: ' + d.sources.join(', ')), back(),
     btn('🗑 Delete set', () => { keep(saved().filter(s => s.id !== d.id)); home(); }, 'alt'));
-  ({ flashcards, quiz, blanks, written, notes, mindmap, podcast })[d.type](d, title);
+  ({ book, mock, flashcards, quiz, blanks, written, notes, mindmap, podcast })[d.type](d, title);
+}
+function book(d, title) {
+  const sheet = (...kids) => box('sheet-page', ...kids);
+  const picture = p => { if (!p) return null; const i = el('img'); i.crossOrigin = 'anonymous'; i.src = p.src; i.alt = p.title; i.onerror = () => i.parentNode && i.parentNode.remove(); return box('', i, el('small', '', p.title + ' · Wikimedia Commons')); };
+  const bullets = list => { const u = el('ul'); list.forEach(x => u.append(el('li', '', x))); return u; };
+  const cover = sheet(el('small', '', 'KEN EXCEL ACADEMY SCHOOL · 0772799672'), el('h1', '', d.title), el('p', '', d.overview), picture(d.cover),
+    d.goals.length && el('h3', '', 'By the end you should be able to'), d.goals.length && bullets(d.goals));
+  const contents = sheet(el('h2', '', 'Contents'), ...d.sections.map((s, i) => el('p', '', (i + 1) + '. ' + s.heading)));
+  const chapters = d.sections.map((s, i) => sheet(el('h2', '', (i + 1) + '. ' + s.heading), ...s.paragraphs.map(x => el('p', '', x)), picture(s.image),
+    s.points.length && bullets(s.points), s.diagram && diagram(s.diagram), s.example && box('example', el('b', '', 'Example'), el('p', '', s.example))));
+  const ends = [
+    d.words.length && sheet(el('h2', '', 'Key words'), ...d.words.map(w => el('p', '', w.word + ' — ' + w.meaning))),
+    d.questions.length && sheet(el('h2', '', 'Practice questions'), ...d.questions.map((q, i) => el('p', '', (i + 1) + '. ' + q.text))),
+    d.questions.length && sheet(el('h2', '', 'Answers'), ...d.questions.map((q, i) => el('p', '', (i + 1) + '. ' + q.answer))),
+    d.sources.length && sheet(el('h2', '', 'Where this came from'), ...d.sources.map(x => el('small', '', x), ), el('p', 'muted', 'Written by AI. Check important facts with your tutor.'))
+  ].filter(Boolean);
+  const all = [cover, contents, ...chapters, ...ends];
+  const msg = el('div', 'muted');
+  const down = btn('⬇️ Download PDF', async () => {
+    down.disabled = true; msg.textContent = 'Making your PDF…';
+    try {
+      if (!(await api('/api/learn/paid')).paid) throw new Error('Downloads are for paid accounts. Subscribe to a subject first.');
+      await makePdf(all, d.title, 'KEN EXCEL ACADEMY SCHOOL  0772799672');
+      msg.textContent = '✅ PDF saved in your downloads. It opens without data.';
+    } catch (e) { msg.textContent = e.message; }
+    down.disabled = false;
+  }, 'wide');
+  page(title, box('card', down, msg), ...all);
+}
+function mock(d, title) {
+  let left = d.minutes * 60, over = false;
+  const clock = el('div', 'clock'), score = el('h2'), start = box('card');
+  const begin = () => {
+    const cards = quizCards(d.questions, (s, n) => { score.textContent = 'Multiple choice: ' + s + ' of ' + n; best(d, Math.round(100 * s / n)); });
+    const answers = d.written.map((q, i) => { const t = el('textarea'); t.placeholder = 'Your answer'; const res = el('p'); return { q, t, res, card: box('card', el('p', '', (d.questions.length + i + 1) + '. ' + q.text + '  [' + q.marks + ']'), t, res) }; });
+    const finish = async () => {
+      if (over) return; over = true; clearInterval(ticking); done.disabled = true; clock.textContent = 'Time is closed. Marking…';
+      cards.forEach(c => c.querySelectorAll('button').forEach(b => { b.disabled = true; }));
+      let got = 0, of = 0;
+      for (const a of answers) {
+        a.t.disabled = true; of += a.q.marks;
+        if (a.t.value.trim()) try { const r = await api('/api/learn/mark', 'POST', { question: a.q.text, guide: a.q.answer, marks: a.q.marks, given: a.t.value }); got += r.mark; a.res.textContent = r.mark + ' / ' + r.marks + ' — ' + r.comment + '\n\nModel answer: ' + a.q.answer; }
+          catch (e) { a.res.textContent = e.message + '\n\nModel answer: ' + a.q.answer; }
+        else a.res.textContent = 'Not answered. Model answer: ' + a.q.answer;
+        drawMath(a.res);
+      }
+      clock.textContent = 'Finished'; score.textContent += (score.textContent ? ' · ' : '') + 'Written: ' + got + ' of ' + of;
+    };
+    const done = btn('Finish and mark', () => sure(done, 'Tap again to finish') && finish(), 'wide');
+    page(title, clock, ...cards, ...answers.map(a => a.card), box('card', done, score));
+    const end = Date.now() + left * 1000;
+    const tick = () => { left = Math.max(0, Math.round((end - Date.now()) / 1000)); clock.textContent = '⏱️ ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'); clock.classList.toggle('low', left < 60); if (!left) finish(); };
+    tick(); ticking = setInterval(tick, 1000);
+  };
+  start.append(el('p', '', d.questions.length + d.written.length + ' questions · ' + d.minutes + ' minutes. AI-made practice paper, not a real past paper.'), btn('Start the clock', begin, 'wide'));
+  page(title, start);
+}
+// Admin: the syllabus the AI must follow
+async function syllabi() {
+  const subject = select(subjects(), ''), grade = select([['', 'All classes'], ...LEVELS.slice(1)], ''), name = el('input'), file = el('input'), text = el('textarea'), msg = el('div', 'muted'), list = box('');
+  name.placeholder = 'Name, e.g. CDC Biology Forms 1 to 4'; file.type = 'file'; file.accept = 'application/pdf'; text.placeholder = 'Or paste the syllabus text here';
+  const load = async () => {
+    const d = await api('/api/learn/syllabus'); list.textContent = '';
+    for (const s of d) { const del = btn('Delete', async () => { if (sure(del, 'Tap again')) { await api('/api/learn/syllabus/' + s._id, 'DELETE'); load(); } }, 'alt');
+      list.append(box('card', el('b', '', s.title), el('p', 'muted', (boot.subjects.find(x => x.id === s.subject_id) || {}).n + ' · ' + (s.grade || 'all classes') + ' · ' + Math.round(s.length / 1000) + 'k characters'), del)); }
+  };
+  const save = btn('Upload syllabus', async () => {
+    save.disabled = true; msg.textContent = 'Reading…';
+    try {
+      let body = text.value;
+      if (file.files[0]) {
+        if (!window.pdfjsLib) await script(PDFJS + 'pdf.min.js');
+        pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
+        const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.files[0].arrayBuffer()) }).promise;
+        body = '';
+        for (let n = 1; n <= doc.numPages && body.length < 300000; n++) body += (await (await doc.getPage(n)).getTextContent()).items.map(i => i.str).join(' ') + '\n';
+      }
+      await api('/api/learn/syllabus', 'POST', { subject_id: subject.value, grade: grade.value, title: name.value || (file.files[0] || {}).name, text: body });
+      msg.textContent = '✅ Saved.'; file.value = ''; text.value = ''; await load();
+    } catch (e) { msg.textContent = e.message; }
+    save.disabled = false;
+  }, 'wide');
+  page(box('card', el('h2', '', '🏛️ Official syllabus'), subject, grade, name, file, text, save, msg, back()), list);
+  load().catch(e => { msg.textContent = e.message; });
 }
 function flashcards(d, title) {
   let queue = d.cards.slice(), known = 0, turned = false;
@@ -101,5 +211,5 @@ function podcast(d, title) {
   };
   page(title, box('card', play), ...lines);
 }
-if (boot.token) home(); else page(box('card', el('p', '', 'Open this page from inside the app.')));
+if (boot.token) { home(); api('/api/auth/me').then(u => { isAdmin = u.role === 'admin'; if (isAdmin) home(); }).catch(() => {}); } else page(box('card', el('p', '', 'Open this page from inside the app.')));
 </script></body></html>

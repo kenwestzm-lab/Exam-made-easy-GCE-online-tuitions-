@@ -39,12 +39,14 @@ app.use(express.urlencoded({ extended: true, limit: '12mb' }));
   const rl = require('express-rate-limit');
   const rate = (windowMs, max, extra = {}) => rl({ windowMs, max, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests. Please wait a minute and try again.' }, ...extra });
   const who = req => req.ip + ':' + String((req.body && (req.body.email || req.body.phone || req.body.username || req.body.identifier)) || '').toLowerCase().slice(0, 80);
-  app.use('/api', rate(60 * 1000, 2400));
+  // People coming through the Vercel proxy share a few addresses, so count each login separately
+  app.use('/api', rate(60 * 1000, 2400, { keyGenerator: req => (req.headers.authorization || req.ip).slice(-60), validate: false }));
+  app.use('/api', rate(60 * 1000, 20000));
   app.use('/api/auth', rate(15 * 60 * 1000, 12, { skipSuccessfulRequests: true, keyGenerator: who, validate: false }));
   app.use('/api/firebase-auth', rate(15 * 60 * 1000, 30, { skipSuccessfulRequests: true }));
   app.use('/api/ai', rate(60 * 1000, 150));
   app.post('/api/tutor-apply', rate(60 * 60 * 1000, 40));
-  app.post(['/api/learn/explain', '/api/learn/study', '/api/learn/mark', '/api/feed'], rate(60 * 1000, 120));
+  app.post(['/api/learn/explain', '/api/learn/study', '/api/learn/book', '/api/learn/mark', '/api/feed'], rate(60 * 1000, 120));
 }
 
 // ── Health check ──────────────────────────────────────
@@ -72,6 +74,10 @@ app.use('/api/users', require('./routes/users'));
 app.use('/api/tutor-apply', require('./routes/tutor_apply'));
 app.use('/api/learn', require('./routes/learn'));
 app.use('/api/feed', require('./routes/feed'));
+app.use('/api/account', require('./routes/account'));
+const momo = require('./routes/momo');
+app.use('/api/momo', momo);
+setInterval(() => momo.sweep(io).catch(e => console.warn('[momo]', e.message)), 2 * 60 * 1000).unref();
 app.use('/api/subscriptions', require('./routes/subscriptions'));
 app.use('/api/tutor-pay', require('./routes/tutor_payments'));
 app.use('/api/materials', require('./routes/materials'));
@@ -97,8 +103,8 @@ io.use(async (socket, next) => {
     const token = socket.handshake.auth && socket.handshake.auth.token;
     if (!token) return next(new Error('AUTH_REQUIRED'));
     const decoded = jwt.verify(token, process.env.JWT_SECRET || 'peacemindset_secret');
-    const u = await User.findById(decoded.id).select('name role approved');
-    if (!u) return next(new Error('AUTH_REQUIRED'));
+    const u = await User.findById(decoded.id).select('name role approved token_after');
+    if (!u || require('./middleware/auth').signedOut(u, decoded)) return next(new Error('AUTH_REQUIRED'));
     socket.data.userId = String(u._id);
     socket.data.user = { _id: String(u._id), name: u.name, role: u.role, approved: !!u.approved };
     next();
@@ -284,7 +290,7 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => {
     console.log('🔌 Disconnected:', socket.id);
     const uid = socket.data.userId;
-    if (uid) {
+    if (uid && !(io.sockets.adapter.rooms && io.sockets.adapter.rooms.get('user_' + uid))) {
       const { User: PresenceUser2 } = require('./models');
       PresenceUser2.findByIdAndUpdate(uid, { is_online: false, last_seen: new Date() }).catch(()=>{});
       io.emit('user_offline', { userId: uid, last_seen: new Date() });

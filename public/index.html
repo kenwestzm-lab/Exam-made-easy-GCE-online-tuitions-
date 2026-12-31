@@ -88,7 +88,21 @@ const {
   createContext,
   useContext
 } = React;
-const BACKEND = (/^(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname)) ? location.origin : 'https://exam-made-easy-gce-online-tuitions-1.onrender.com';
+// Some networks cannot reach Render. On Vercel the same server is also reachable through this site's own address.
+const RENDER = 'https://exam-made-easy-gce-online-tuitions-1.onrender.com';
+const LOCAL = /^(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
+const VERCEL = /\.vercel\.app$/.test(location.hostname);
+const PROXY = VERCEL && (() => { try { return localStorage.kx_route === 'proxy'; } catch (e) { return false; } })();
+const BACKEND = LOCAL || PROXY ? location.origin : RENDER;
+// Websockets do not pass through the proxy, so it uses long polling
+const TRANSPORTS = PROXY ? ['polling'] : ['websocket', 'polling'];
+if (VERCEL && !LOCAL) (() => {
+  const up = base => fetch(base + '/api/health', { cache: 'no-store', signal: AbortSignal.timeout(20000) }).then(r => r.ok && r.json().then(d => d.status === 'ok')).catch(() => false);
+  up(RENDER).then(direct => {
+    if (direct) { if (PROXY) localStorage.removeItem('kx_route'); return; }
+    if (!PROXY) up(location.origin).then(ok => { if (ok) { localStorage.setItem('kx_route', 'proxy'); location.reload(); } });
+  });
+})();
 const apiFetch = async (method, path, body, token, fd) => {
   try {
     const o = {
@@ -185,7 +199,7 @@ const subjectsForGrade = (g) => {
   const filtered = g ? SUBJECTS.filter(s => s.grades.includes(gradeId(g))) : [];
   return filtered.length > 0 ? filtered : SUBJECTS;
 };
-const APP_VERSION = 'Version 31 Dec 2026';
+const APP_VERSION = 'Version 31 Dec 2026 (2)';
 const applyLink = t => BACKEND + '/exam/apply#' + new URLSearchParams(t ? { t, from: location.origin } : { from: location.origin });
 const PROVINCES = ["Central", "Copperbelt", "Eastern", "Luapula", "Lusaka", "Muchinga", "Northern", "North-Western", "Southern", "Western"];
 const sn = id => SUBJECTS.find(s => s.id === Number(id))?.n || 'Unknown';
@@ -381,7 +395,7 @@ function AuthProvider({
       const s = io(BACKEND, {
         auth: { token: localStorage.getItem('pms_t') },
         query: { userId: u._id },
-        transports: ['websocket', 'polling'],
+        transports: TRANSPORTS,
         reconnection: true
       });
       setSocket(s);
@@ -394,7 +408,7 @@ function AuthProvider({
     const s = io(BACKEND, {
       auth: { token: localStorage.getItem('pms_t') },
         query: { userId: uid },
-      transports: ['websocket', 'polling'],
+      transports: TRANSPORTS,
       reconnection: true
     });
     setSocket(s);
@@ -6867,6 +6881,7 @@ function TutorSubscribe() {
       h('button', { type: 'button', className: 'sb-back', onClick: () => setSubj(null) }, '← Back to subjects'),
       h('div', { className: 'sb-hero' }, h('small', null, 'You are subscribing to'), h('h2', null, sName(subj)), h('p', null, 'with ' + tutor.name + (pr ? ' · K' + pr.price + ' per month' : ''))),
       !det || !pr ? h('div', { className: 'sb-card' }, 'Loading payment details...') : h('div', null,
+        h(MomoPay, { key: subj + '-' + months, body: { purpose: 'subject', tutor_id: tutor._id, subject_id: subj, months }, amount: Math.ceil(pr.price * months), onDone: load }),
         h('div', { className: 'sb-card' }, h('h4', null, '1. Send the money'),
           det.methods.map((m, i) => h('div', { key: i, className: 'sb-method' + (method === m.method ? ' on' : ''), onClick: () => setMethod(m.method) },
             h('div', null, h('b', null, m.method), h('div', { className: 'sb-number' }, m.account_number), h('small', null, 'Name: ' + m.account_name), m.instructions && h('small', null, m.instructions)),
@@ -6933,6 +6948,40 @@ const SUB_CSS = `.sb-hero{background:linear-gradient(135deg,#04371f,#0b7a47);col
 .sb-method{display:flex;justify-content:space-between;align-items:center;gap:10px;border:2px solid #e5e7eb;border-radius:12px;padding:10px;margin-bottom:8px;cursor:pointer}.sb-method.on{border-color:#064d2c;background:#ecfdf5}.sb-number{font-size:19px;font-weight:800;color:#064d2c;letter-spacing:1px}
 .sb-method button{background:#064d2c;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer}.sb .sb-hero small,.sb .sb-hero p{color:#e6f4ec}
 .sb-chips{display:flex;flex-wrap:wrap;gap:8px}.sb-chips button{border:1px solid #cbd8d1;background:#fff;border-radius:20px;padding:8px 14px;cursor:pointer}.sb-chips button.on{background:#064d2c;color:#fff}`;
+
+// Pay by approving a prompt on the phone. Shows only when the school has switched mobile money on.
+function MomoPay({ body, amount, onDone }) {
+  const h = React.createElement;
+  const [on, setOn] = useState(false), [num, setNum] = useState(''), [net, setNet] = useState('MTN'), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    apiFetch('GET', '/momo/config', null, tok()).then(c => setOn(body.purpose === 'fee' ? c.fee : c.students)).catch(() => {});
+    return () => { alive.current = false; };
+  }, []);
+  if (!on) return null;
+  const pay = async () => {
+    setBusy(true); setMsg('Sending the request to your phone…');
+    try {
+      const r = await apiFetch('POST', '/momo/pay', { ...body, phone: num, provider: net }, tok());
+      setMsg('📲 Approve K' + r.amount + ' on your phone with your PIN.');
+      for (let i = 0; i < 40 && alive.current; i++) {
+        await new Promise(ok => setTimeout(ok, 4000));
+        const s = await apiFetch('GET', '/momo/status/' + r.id, null, tok()).catch(() => null);
+        if (s && s.status === 'completed') { setMsg('✅ Paid. Your access is open.'); if (onDone) onDone(); break; }
+        if (s && s.status === 'failed') { setMsg('❌ ' + (s.note || 'Payment failed')); break; }
+        if (i === 39) setMsg('Still waiting. Your access opens by itself once the network confirms.');
+      }
+    } catch (e) { setMsg(e.message); }
+    setBusy(false);
+  };
+  return h('div', { className: 'sb-card', style: { ...TP_card, border: '2px solid #c9930a' } },
+    h('b', null, '⚡ Pay now with mobile money'),
+    h('div', { style: { display: 'flex', gap: 8, margin: '8px 0' } }, ['MTN', 'Airtel', 'Zamtel'].map(n => h('button', { key: n, type: 'button', onClick: () => setNet(n), style: BT(net === n ? 'p' : 'gh', true) }, n))),
+    h('input', { value: num, onChange: e => setNum(e.target.value), inputMode: 'tel', placeholder: 'Mobile money number', style: TP_inp }),
+    h('button', { type: 'button', onClick: pay, disabled: busy, style: { ...TP_btn(), opacity: busy ? .5 : 1 } }, busy ? 'Waiting…' : 'Pay K' + amount),
+    msg && h('div', { style: { fontSize: 13, marginTop: 8 } }, msg));
+}
 
 function TutorPayPanel(props) {
   const mode = (props && props.mode) || 'pay';
@@ -7005,6 +7054,7 @@ function TutorPayPanel(props) {
   return h('div', { style: { maxWidth: 680, paddingBottom: 28 } },
     h('h2', { style: { color: '#064d2c', fontSize: 19, marginBottom: 10 } }, mode === 'fee' ? '🎫 Membership Fee' : '💰 Payments'),
     mode !== 'fee' && fee && !left && h('div', { style: { background: '#fef2f2', color: '#991b1b', borderRadius: 10, padding: '8px 12px', fontSize: 12, fontWeight: 600, marginBottom: 10 } }, '🔒 Your K20 membership is unpaid. Open the Membership tab to pay.'),
+    mode === 'fee' && h(MomoPay, { key: 'fee' + fmo, body: { purpose: 'fee', months: fmo }, amount: 20 * fmo, onDone: load }),
     mode === 'fee' && h('div', { style: { ...TP_card, border: '2px solid ' + (left ? '#10b981' : '#ef4444') } },
       h('div', { style: { fontWeight: 700, marginBottom: 4 } }, 'Monthly membership fee: K20'),
       left ? h('div', { style: { color: '#065f46', fontSize: 13, fontWeight: 600 } }, '✅ Paid · expires in ' + left)
@@ -8917,7 +8967,7 @@ function StudentApp() {
     progress: /*#__PURE__*/React.createElement(StudentProgress, null),
     pay: /*#__PURE__*/React.createElement(SubscribePage, null),
     anns: /*#__PURE__*/React.createElement(AnnouncementsPage, null),
-    profile: /*#__PURE__*/React.createElement(ProfilePage, null)
+    profile: /*#__PURE__*/React.createElement(ExamFrame, { key: 'account', page: 'account', label: 'My account', Classic: ProfilePage, classicLabel: 'Simple version' })
   };
   return /*#__PURE__*/React.createElement(Layout, {
     nav: nav,
@@ -9374,6 +9424,7 @@ function ExamFrame({ page, kind, tab, label, Classic, classicProps, classicLabel
   const [startTab] = useState(() => { if (page !== 'feed') return tab; const t = window.__feedTab || tab; window.__feedTab = null; return t; });
   const [open] = useState(() => { const o = window.__open; if (!o || o.page !== page) return ''; window.__open = null; return o.id; });
   const frame = useRef(null);
+  const { setProfile, signOut } = useAuth();
   useEffect(() => {
     const got = e => {
       if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== new URL(BACKEND, window.location.href).origin) return;
@@ -9382,6 +9433,11 @@ function ExamFrame({ page, kind, tab, label, Classic, classicProps, classicLabel
       else if (m.kx === 'membership') goTo({ page: 'membership' });
       else if (m.kx === 'material') { window.__open = { page: 'library', id: m.id }; goTo({ page: 'materials' }); }
       else if (m.kx === 'account') goTo({ page: 'profile' });
+      else if (m.kx === 'go' && m.page === 'feed:me') { window.__feedTab = 'me'; goTo({ page: 'feed' }); }
+      else if (m.kx === 'go' && /^[a-z_]{2,20}$/.test(m.page)) goTo({ page: m.page });
+      else if (m.kx === 'token' && typeof m.token === 'string') localStorage.setItem('pms_t', m.token);
+      else if (m.kx === 'profile') apiFetch('GET', '/auth/me', null, tok()).then(setProfile).catch(() => {});
+      else if (m.kx === 'logout') { if (signOut) signOut(); else { localStorage.removeItem('pms_t'); location.reload(); } }
       else if (m.kx === 'tokens' && Classic) setOld(true);
     };
     window.addEventListener('message', got);
@@ -10912,7 +10968,7 @@ function TutorApp() {
     feed: React.createElement(ExamFrame, { key: 'feed', page: 'feed' }),
     chat: /*#__PURE__*/React.createElement(ChatPage, null),
     anns: /*#__PURE__*/React.createElement(AnnouncementsPage, null),
-    profile: /*#__PURE__*/React.createElement(ProfilePage, null)
+    profile: /*#__PURE__*/React.createElement(ExamFrame, { key: 'account', page: 'account', label: 'My account', Classic: ProfilePage, classicLabel: 'Simple version' })
   };
   return /*#__PURE__*/React.createElement(Layout, {
     nav: nav,
@@ -11738,7 +11794,7 @@ function AdminApp() {
     applications: React.createElement(ExamFrame, { key: 'applications', page: 'applications' }),
     materials: React.createElement(ExamFrame, { key: 'library', page: 'library' }),
     announce: /*#__PURE__*/React.createElement(Announce, null),
-    profile: /*#__PURE__*/React.createElement(ProfilePage, null)
+    profile: /*#__PURE__*/React.createElement(ExamFrame, { key: 'account', page: 'account', label: 'My account', Classic: ProfilePage, classicLabel: 'Simple version' })
   };
   return /*#__PURE__*/React.createElement(Layout, {
     nav: nav,
@@ -11877,9 +11933,26 @@ if (Notification.permission === 'default') {
     d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:99999;background:#064d2c;color:#fff;border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 6px 24px rgba(0,0,0,.35);font:600 14px system-ui,sans-serif';
     d.innerHTML = '<span style="flex:1">\uD83D\uDD04 A new version is ready</span><button id="pm-upd-go" style="background:#f5b301;color:#000;border:0;border-radius:10px;padding:8px 14px;font-weight:700">Update</button>';
     document.body.appendChild(d);
-    document.getElementById('pm-upd-go').onclick = function () { location.reload(); };
+    document.getElementById('pm-upd-go').onclick = update;
+  }
+  // The server says which version is newest. This works even if the phone kept an old copy of the page.
+  function newest() {
+    if (typeof APP_VERSION === 'undefined') return;
+    fetch('/version.json?_=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d || !d.v || d.v === APP_VERSION) return;
+      var tried = ''; try { tried = sessionStorage.getItem('kx_upd'); } catch (e) {}
+      // on opening the app, fetch the new one at once (only once per version, so it can never loop)
+      if (performance.now() < 12000 && tried !== d.v) { try { sessionStorage.setItem('kx_upd', d.v); } catch (e) {} update(); }
+      else banner();
+    }).catch(function () {});
+  }
+  function update() {
+    var go = function () { location.replace(location.pathname + '?v=' + Date.now() + location.hash); };
+    if (!window.caches) return go();
+    caches.keys().then(function (k) { return Promise.all(k.map(function (x) { return caches.delete(x); })); }).then(go, go);
   }
   function check() {
+    newest();
     if (navigator.serviceWorker && navigator.serviceWorker.getRegistration)
       navigator.serviceWorker.getRegistration().then(function (r) { if (r) r.update(); }).catch(function () {});
     probe().then(function (s) {
@@ -11888,7 +11961,7 @@ if (Notification.permission === 'default') {
       if (s !== base && !ready) {
         ready = true;
         var loggedIn = false; try { loggedIn = !!localStorage.getItem('pms_t'); } catch (e) {}
-        if (!loggedIn) location.reload(); else banner(); // never reload a logged-in user mid-class
+        if (!loggedIn) update(); else banner(); // never reload a logged-in user mid-class
       }
     });
   }

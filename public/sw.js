@@ -1,8 +1,8 @@
-const VERSION = 'pm-v6-dec31';
+const VERSION = 'pm-v7-dec31';
 const SHELL = 'shell-' + VERSION;
 const LIBS = 'libs-' + VERSION;
 const PRECACHE = ['/', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png'];
-const CDN = ['fonts.googleapis.com', 'fonts.gstatic.com', 'unpkg.com', 'cdn.socket.io', 'cdnjs.cloudflare.com'];
+const CDN = ['fonts.googleapis.com', 'fonts.gstatic.com', 'unpkg.com', 'cdn.socket.io', 'cdnjs.cloudflare.com', 'cdn.jsdelivr.net'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => Promise.all(PRECACHE.map(u => c.add(u).catch(() => {})))));
@@ -36,12 +36,20 @@ async function swr(name, req) {
   return cached || (await net) || Response.error();
 }
 
+async function offline(req) {
+  const cache = await caches.open(SHELL);
+  try { const res = await fetch(req); if (res.ok) cache.put(req.url.split('#')[0], res.clone()); return res; }
+  catch (e) { return (await cache.match(req.url.split('#')[0])) || Response.error(); }
+}
+
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
-  if (url.origin === self.location.origin && (url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io/') || url.pathname.startsWith('/exam/'))) return;
+  // The study screens are kept too, so saved study books open without data
+  if (url.origin === self.location.origin && /^\/exam\/(study|ui\.css|common\.js|visual\.js)$/.test(url.pathname)) { e.respondWith(offline(req)); return; }
+  if (url.origin === self.location.origin && (url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io/') || url.pathname.startsWith('/exam/') || url.pathname === '/version.json')) return;
   if (CDN.includes(url.hostname)) { e.respondWith(swr(LIBS, req)); return; }
   if (url.origin !== self.location.origin) return; // backend and other sites: never touched
   if (req.mode === 'navigate') { e.respondWith(networkFirst(req)); return; }
