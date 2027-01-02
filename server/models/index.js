@@ -51,7 +51,8 @@ const SyllabusSchema = new Schema({ subject_id: { type: Number, index: true }, g
 const MomoSchema = new Schema({
   deposit_id: { type: String, unique: true }, user_id: { type: Schema.Types.ObjectId, ref: 'User', index: true },
   purpose: String, tutor_id: Schema.Types.ObjectId, subject_id: Number, months: Number, amount: Number,
-  phone: String, provider: String, status: { type: String, default: 'pending', index: true }, note: String,
+  phone: String, gateway: { type: String, default: 'pawapay' },
+  provider: String, status: { type: String, default: 'pending', index: true }, note: String,
 }, { timestamps: true });
 const ProfileSchema = new Schema({ user_id: { type: Schema.Types.ObjectId, unique: true }, about: String, school: String, town: String, show: [String] });
 

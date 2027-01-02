@@ -1,4 +1,4 @@
-const VERSION = 'pm-v7-dec31';
+const VERSION = 'pm-v8-jan02';
 const SHELL = 'shell-' + VERSION;
 const LIBS = 'libs-' + VERSION;
 const PRECACHE = ['/', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png'];

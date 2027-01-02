@@ -199,7 +199,7 @@ const subjectsForGrade = (g) => {
   const filtered = g ? SUBJECTS.filter(s => s.grades.includes(gradeId(g))) : [];
   return filtered.length > 0 ? filtered : SUBJECTS;
 };
-const APP_VERSION = 'Version 31 Dec 2026 (2)';
+const APP_VERSION = 'Version 2 Jan 2027';
 const applyLink = t => BACKEND + '/exam/apply#' + new URLSearchParams(t ? { t, from: location.origin } : { from: location.origin });
 const PROVINCES = ["Central", "Copperbelt", "Eastern", "Luapula", "Lusaka", "Muchinga", "Northern", "North-Western", "Southern", "Western"];
 const sn = id => SUBJECTS.find(s => s.id === Number(id))?.n || 'Unknown';
@@ -6952,13 +6952,14 @@ const SUB_CSS = `.sb-hero{background:linear-gradient(135deg,#04371f,#0b7a47);col
 // Pay by approving a prompt on the phone. Shows only when the school has switched mobile money on.
 function MomoPay({ body, amount, onDone }) {
   const h = React.createElement;
-  const [on, setOn] = useState(false), [num, setNum] = useState(''), [net, setNet] = useState('MTN'), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
+  const [on, setOn] = useState(false), [why, setWhy] = useState(''), [num, setNum] = useState(''), [net, setNet] = useState('MTN'), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
-    apiFetch('GET', '/momo/config', null, tok()).then(c => setOn(body.purpose === 'fee' ? c.fee : c.students)).catch(() => {});
+    apiFetch('GET', '/momo/config', null, tok()).then(c => { setOn(body.purpose === 'fee' ? c.fee : c.students); setWhy(body.purpose === 'fee' ? c.feeNote || '' : ''); }).catch(() => {});
     return () => { alive.current = false; };
   }, []);
+  if (why) return h('div', { className: 'sb-card', style: { ...TP_card, border: '2px solid #c9930a' } }, h('b', null, '⏳ Waiting for approval'), h('div', { style: { fontSize: 13, marginTop: 8 } }, why));
   if (!on) return null;
   const pay = async () => {
     setBusy(true); setMsg('Sending the request to your phone…');

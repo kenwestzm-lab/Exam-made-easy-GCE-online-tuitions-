@@ -1,5 +1,5 @@
-// Automatic mobile money with pawaPay. Off until PAWAPAY_TOKEN is set.
-// Access is only given after we ask pawaPay ourselves and it says COMPLETED for the right amount.
+// Automatic mobile money with Lenco (LENCO_API_KEY) or pawaPay (PAWAPAY_TOKEN). Off until one is set; Lenco wins if both are.
+// Access is only given after we ask the provider ourselves and it confirms the right amount.
 const express = require('express');
 const crypto = require('crypto');
 const router = express.Router();
@@ -10,16 +10,29 @@ const { tutorFeeExpiry, addMonths } = require('../services/access');
 
 const FEE_AMOUNT = 20;
 const PROVIDERS = { MTN: 'MTN_MOMO_ZMB', Airtel: 'AIRTEL_OAPI_ZMB', Zamtel: 'ZAMTEL_ZMB' };
-const enabled = () => !!process.env.PAWAPAY_TOKEN;
-// Student fees go to the school's pawaPay account, so the school must then pay the tutor. Switched on by choice.
-const forStudents = () => enabled() && process.env.PAWAPAY_STUDENTS === '1';
+const gateway = () => process.env.LENCO_API_KEY ? 'lenco' : process.env.PAWAPAY_TOKEN ? 'pawapay' : '';
+const enabled = () => !!gateway();
+const hasKey = g => !!process.env[g === 'lenco' ? 'LENCO_API_KEY' : 'PAWAPAY_TOKEN'];
+const testMode = g => process.env[g === 'lenco' ? 'LENCO_SANDBOX' : 'PAWAPAY_SANDBOX'] === '1';
+const NAMES = { lenco: 'Lenco', pawapay: 'pawaPay' };
+// Student fees go to the school's account, so the school must then pay the tutor. Switched on by choice.
+const forStudents = () => enabled() && (process.env.MOMO_STUDENTS === '1' || process.env.PAWAPAY_STUDENTS === '1');
+const NOT_APPROVED = "Your tutor account isn't approved yet. Send your tutor form and wait for the school to approve it, then you can pay here.";
 const base = () => process.env.PAWAPAY_URL || (process.env.PAWAPAY_SANDBOX === '1' ? 'https://api.sandbox.pawapay.io' : 'https://api.pawapay.io');
 const call = async (path, body) => {
   const r = await fetch(base() + path, { method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(25000),
     headers: { Authorization: 'Bearer ' + process.env.PAWAPAY_TOKEN, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
   const d = await r.json().catch(() => null);
-  if (!r.ok) throw new Error('pawaPay ' + r.status + ' ' + JSON.stringify(d).slice(0, 200));
+  if (!r.ok) throw Object.assign(new Error('pawaPay ' + r.status + ' ' + JSON.stringify(d).slice(0, 200)), { http: r.status });
   return d;
+};
+const lenco = async (path, body) => {
+  const url = process.env.LENCO_URL || (testMode('lenco') ? 'https://sandbox.lenco.co/access/v2' : 'https://api.lenco.co/access/v2');
+  const r = await fetch(url + path, { method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(25000),
+    headers: { Authorization: 'Bearer ' + process.env.LENCO_API_KEY.trim(), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  const d = await r.json().catch(() => null);
+  if (!r.ok || !d?.status) throw Object.assign(new Error('Lenco ' + r.status + ' ' + JSON.stringify(d).slice(0, 200)), { http: r.status, reply: d?.message || '' });
+  return d.data;
 };
 const bad = (message, status = 400) => Object.assign(new Error(message), { status });
 const safe = fn => (req, res) => fn(req, res).catch(e => {
@@ -29,10 +42,10 @@ const safe = fn => (req, res) => fn(req, res).catch(e => {
 const phone = v => { const d = String(v || '').replace(/\D/g, '').replace(/^0/, '260'); return /^260\d{9}$/.test(d) ? d : ''; };
 
 async function grant(p, io) {
-  const now = new Date();
+  const now = new Date(), name = NAMES[p.gateway || 'pawapay'];
   if (p.purpose === 'fee') {
     const cur = await tutorFeeExpiry(p.user_id), exp = addMonths(cur && cur > now ? cur : now, p.months);
-    await TutorFee.create({ tutor_id: p.user_id, amount: p.amount, months: p.months, method: 'Mobile money (automatic)', transaction_id: p.deposit_id.toUpperCase(), status: 'approved', reviewed_at: now, expires_at: exp, admin_note: 'Confirmed by pawaPay' });
+    await TutorFee.create({ tutor_id: p.user_id, amount: p.amount, months: p.months, method: 'Mobile money (automatic)', transaction_id: p.deposit_id.toUpperCase(), status: 'approved', reviewed_at: now, expires_at: exp, admin_note: (testMode(p.gateway || 'pawapay') ? 'TEST payment (sandbox, no real money). ' : '') + 'Confirmed by ' + name });
     io?.to('user_' + p.user_id).emit('tutor_fee_approved', { expires_at: exp });
   } else {
     const key = { student_id: p.user_id, tutor_id: p.tutor_id, subject_id: p.subject_id };
@@ -45,18 +58,36 @@ async function grant(p, io) {
   }
 }
 
-async function settle(p, io) {
-  if (p.status !== 'pending') return p.status;
+const fail = (p, note) => MomoPayment.updateOne({ _id: p._id, status: 'pending' }, { status: 'failed', note });
+
+// Ask the provider what happened: { done }, { failed: why }, { missing } or {} for still waiting
+async function ask(p) {
+  if (p.gateway === 'lenco') {
+    let d;
+    try { d = await lenco('/collections/status/' + p.deposit_id); }
+    catch (e) { if (e.http === 404 || /not found/i.test(e.reply || '')) return { missing: true }; throw e; }
+    if (!d || d.reference !== p.deposit_id) return {};
+    if (d.status === 'failed') return { failed: d.reasonForFailure };
+    return { done: d.status === 'successful' && d.currency === 'ZMW' && Number(d.amount) === p.amount };
+  }
   const d = await call('/deposits/' + p.deposit_id);
   const found = Array.isArray(d) ? d.find(x => x.depositId === p.deposit_id) : null;
-  if (!found) {
+  if (!found) return { missing: true };
+  if (found.status === 'FAILED') return { failed: found.failureReason?.failureMessage };
+  return { done: found.status === 'COMPLETED' && found.currency === 'ZMW' && Number(found.requestedAmount) === p.amount && (found.depositedAmount == null || Number(found.depositedAmount) >= p.amount) };
+}
+
+async function settle(p, io) {
+  if (p.status !== 'pending') return p.status;
+  if (!hasKey(p.gateway || 'pawapay')) return 'pending';
+  const a = await ask(p);
+  if (a.missing) {
     if (Date.now() - new Date(p.createdAt) < 15 * 60000) return 'pending';
-    await MomoPayment.updateOne({ _id: p._id, status: 'pending' }, { status: 'failed', note: 'Never reached pawaPay' });
+    await fail(p, 'Never reached ' + NAMES[p.gateway || 'pawapay']);
     return 'failed';
   }
-  if (found.status === 'FAILED') { await MomoPayment.updateOne({ _id: p._id, status: 'pending' }, { status: 'failed', note: found.failureReason?.failureMessage || 'Payment failed or was cancelled' }); return 'failed'; }
-  if (found.status !== 'COMPLETED') return 'pending';
-  if (found.currency !== 'ZMW' || Number(found.requestedAmount) !== p.amount || (found.depositedAmount != null && Number(found.depositedAmount) < p.amount)) return 'pending';
+  if ('failed' in a) { await fail(p, a.failed || 'Payment failed or was cancelled'); return 'failed'; }
+  if (!a.done) return 'pending';
   // only the request that flips "pending" gives access, so it can never be given twice
   const won = await MomoPayment.findOneAndUpdate({ _id: p._id, status: 'pending' }, { status: 'completed' });
   if (won) {
@@ -66,15 +97,39 @@ async function settle(p, io) {
   return 'completed';
 }
 
-router.get('/config', auth, (req, res) => res.json({ fee: enabled(), students: forStudents() }));
+// Sends the prompt to the phone. Returns the reason if the provider turned it down.
+async function charge(p) {
+  try {
+    if (p.gateway === 'lenco') {
+      const d = await lenco('/collections/mobile-money', { amount: p.amount, reference: p.deposit_id, phone: '0' + p.phone.slice(3), operator: p.provider.toLowerCase(), country: 'zm', bearer: 'merchant' });
+      return d?.status === 'failed' ? d.reasonForFailure || 'The network did not accept the payment' : '';
+    }
+    const d = await call('/deposits', { depositId: p.deposit_id, amount: String(p.amount), currency: 'ZMW', country: 'ZMB', correspondent: PROVIDERS[p.provider], payer: { type: 'MSISDN', address: { value: p.phone } },
+      customerTimestamp: new Date().toISOString(), statementDescription: 'Ken Excel' });
+    return d.status === 'ACCEPTED' ? '' : d.rejectionReason?.rejectionMessage || 'The network did not accept the payment';
+  } catch (e) {
+    // A clear "no" closes the payment. A timeout stays pending, because the prompt may have gone out.
+    if (e.http >= 500 || !e.http) throw e;
+    console.error('[momo]', e.message);
+    await fail(p.record, 'Refused by ' + NAMES[p.gateway]);
+    throw bad(e.reply || 'Mobile money refused the request. Please tell the school.', 422);
+  }
+}
+
+router.get('/config', auth, (req, res) => {
+  const waiting = req.user.role === 'tutor' && !req.user.approved;
+  res.json({ fee: enabled() && !waiting, students: forStudents(), feeNote: enabled() && waiting ? NOT_APPROVED : '' });
+});
 
 router.post('/pay', auth, safe(async (req, res) => {
-  const b = req.body || {}, months = Math.min(Math.max(parseInt(b.months) || 1, 1), 12), number = phone(b.phone), correspondent = PROVIDERS[b.provider];
+  const b = req.body || {}, months = Math.min(Math.max(parseInt(b.months) || 1, 1), 12), number = phone(b.phone);
   if (!number) throw bad('Enter the mobile money number, e.g. 097 1234567');
-  if (!correspondent) throw bad('Choose MTN, Airtel or Zamtel');
-  const p = { deposit_id: crypto.randomUUID(), status: 'pending', user_id: req.user._id, months, phone: number, provider: b.provider };
+  if (!PROVIDERS[b.provider]) throw bad('Choose MTN, Airtel or Zamtel');
+  const p = { deposit_id: crypto.randomUUID(), status: 'pending', user_id: req.user._id, months, phone: number, provider: b.provider, gateway: gateway() };
   if (b.purpose === 'fee') {
-    if (!enabled() || req.user.role !== 'tutor' || !req.user.approved) throw bad('Automatic payment is not available', 403);
+    if (!enabled()) throw bad('Automatic payment is not available', 403);
+    if (req.user.role !== 'tutor') throw bad('Only a tutor account can pay the membership fee. Sign in as the tutor and try again.', 403);
+    if (!req.user.approved) throw bad(NOT_APPROVED, 403);
     Object.assign(p, { purpose: 'fee', amount: FEE_AMOUNT * months });
   } else {
     if (!forStudents() || req.user.role !== 'student') throw bad('Automatic payment is not available', 403);
@@ -86,13 +141,9 @@ router.post('/pay', auth, safe(async (req, res) => {
   }
   const since = new Date(Date.now() - 2 * 60000);
   if (await MomoPayment.findOne({ user_id: req.user._id, status: 'pending', createdAt: { $gt: since } })) throw bad('A payment is already waiting on your phone. Approve it or wait two minutes.', 409);
-  await MomoPayment.create(p);
-  const d = await call('/deposits', { depositId: p.deposit_id, amount: String(p.amount), currency: 'ZMW', country: 'ZMB', correspondent, payer: { type: 'MSISDN', address: { value: number } },
-    customerTimestamp: new Date().toISOString(), statementDescription: 'Ken Excel' });
-  if (d.status !== 'ACCEPTED') {
-    await MomoPayment.updateOne({ deposit_id: p.deposit_id }, { status: 'failed', note: d.rejectionReason?.rejectionMessage || d.status });
-    throw bad(d.rejectionReason?.rejectionMessage || 'The network did not accept the payment', 422);
-  }
+  const record = await MomoPayment.create(p);
+  const refused = await charge({ ...p, record });
+  if (refused) { await fail(record, refused); throw bad(refused, 422); }
   res.status(201).json({ id: p.deposit_id, amount: p.amount });
 }));
 
@@ -102,10 +153,10 @@ router.get('/status/:id', auth, safe(async (req, res) => {
   const status = await settle(p, req.app.get('io'));
   res.json({ status, note: status === 'failed' ? (await MomoPayment.findOne({ _id: p._id })).note : '' });
 }));
-// pawaPay's callback only tells us to look; we still ask pawaPay for the truth
+// A callback (webhook) only tells us to look; we still ask the provider for the truth
 router.post('/callback', safe(async (req, res) => {
-  const p = await MomoPayment.findOne({ deposit_id: String(req.body?.depositId || '') });
-  if (p && enabled()) await settle(p, req.app.get('io'));
+  const p = await MomoPayment.findOne({ deposit_id: String(req.body?.data?.reference || req.body?.depositId || '') });
+  if (p) await settle(p, req.app.get('io'));
   res.json({ ok: true });
 }));
 
